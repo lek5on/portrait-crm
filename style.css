@@ -1060,3 +1060,385 @@ dialog.stageEdit > div:first-child {
     margin: 10px 0 14px;
   }
 }
+.find input:focus,
+.find input:focus-visible {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+.find:focus-within {
+  border-color: var(--fg);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fg) 13%, transparent);
+}
+.menuPanel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  color: var(--fg);
+  box-shadow:
+    0 8px 36px #0002,
+    0 1px 5px #0001;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  font:
+    400 14px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+}
+.sortOptions {
+  min-width: 216px;
+}
+.sortOptions button,
+.filterOptions button {
+  width: 100%;
+  margin: 0;
+  justify-content: space-between;
+  font-size: 14px;
+  min-height: 39px;
+}
+.sortOptions [aria-pressed="true"] {
+  background: var(--well);
+  box-shadow: none;
+}
+.filterOptions {
+  width: min(280px, calc(100vw - 34px));
+  padding: 5px 10px 8px;
+}
+.filterOptions select {
+  max-width: none;
+  color: var(--fg);
+  font-size: 14px;
+}
+.filterOptions button {
+  justify-content: center;
+}
+.filterOptions .primary {
+  margin: 16px 0 6px;
+}
+button.selected,
+.menuTrigger[aria-expanded="true"],
+.miniSort[aria-expanded="true"] {
+  background: var(--active);
+  color: var(--fg);
+}
+.miniSort {
+  flex: none;
+  padding: 0;
+  width: 28px;
+  min-height: 28px;
+  border-radius: 8px;
+  color: var(--sub);
+}
+.miniSort:hover {
+  background: var(--active);
+}
+.miniSort svg {
+  width: 15px;
+  height: 15px;
+}
+article h3 {
+  gap: 7px;
+  padding-right: 8px;
+}
+article h3 small {
+  flex: none;
+}
+article .menuPanel {
+  white-space: normal;
+}
+.more {
+  margin: 0 auto;
+  width: 100%;
+  font-size: 13px;
+  color: var(--sub);
+}
+.card.dragging {
+  opacity: 0.13;
+  pointer-events: none;
+}
+.stack {
+  overflow-anchor: none;
+}
+article.over {
+  box-shadow: inset 0 0 0 1px var(--line);
+  background: var(--active);
+}
+footer,
+footer.hot {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  transform: none;
+  width: 100%;
+  height: clamp(96px, 15dvh, 154px);
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(0, 0, 0, 0.42) 36%,
+    rgba(0, 0, 0, 0.88)
+  );
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  border-radius: 0;
+  backdrop-filter: none;
+  padding-top: 24px;
+}
+footer.hot {
+  background: linear-gradient(to bottom, transparent, #000a 38%, #000);
+}
+footer.hot svg {
+  transform: scale(1.25);
+}
+footer svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 1.55;
+}
+.clientProfile {
+  width: min(550px, 94vw);
+  padding: 24px 28px;
+}
+.clientProfile > div:first-child h2 {
+  color: var(--sub);
+  font-weight: 500;
+  font-size: 15px;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 12px 0 22px;
+  overflow-wrap: anywhere;
+}
+.identity h2 {
+  font-size: 23px;
+  letter-spacing: -0.03em;
+}
+.identity p,
+.profileTab .entry p {
+  margin: 4px 0 0;
+}
+.identity button {
+  margin-left: auto;
+  flex: none;
+  color: var(--sub);
+}
+.monogram {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--fg);
+  color: var(--bg);
+  border-radius: 50%;
+  font-weight: 600;
+  font-size: 19px;
+}
+.contactRows {
+  margin-bottom: 20px;
+}
+.contactRows > .row {
+  padding: 10px 2px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.contactRows span:last-child {
+  min-width: 0;
+  color: var(--sub);
+}
+.clientProfile .switch {
+  width: 100%;
+}
+.clientProfile .switch button {
+  flex: 1;
+}
+.profileTab {
+  margin-top: 12px;
+  min-height: 90px;
+}
+.profileTab .entry {
+  padding: 14px 2px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.profileTab .entry span {
+  flex: none;
+  color: var(--fg);
+}
+.note {
+  padding: 16px;
+  background: var(--well);
+  border-radius: 12px;
+  margin: 10px 0;
+}
+.note p {
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.note time {
+  color: var(--sub);
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .menuTrigger span {
+    display: none;
+  }
+  .searchGroup {
+    gap: 5px;
+  }
+  .tools .searchGroup button.border {
+    padding-inline: 7px;
+  }
+  .tools .searchGroup .find {
+    flex: 1;
+  }
+  .clientProfile {
+    padding: 16px;
+  }
+  .identity {
+    gap: 9px;
+  }
+  .monogram {
+    width: 43px;
+    height: 43px;
+    font-size: 16px;
+  }
+  .identity h2 {
+    font-size: 19px;
+  }
+  .clientProfile .switch button {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+  .profileTab .entry span {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(7px) scale(0.99);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+  @keyframes liftZone {
+    from {
+      opacity: 0;
+      transform: translateY(30%);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes landed {
+    0% {
+      translate: 0 -10px;
+      scale: 0.98;
+      box-shadow: 0 8px 18px #0003;
+    }
+    100% {
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  dialog[open] {
+    animation: enter 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  dialog[open]::backdrop {
+    animation: fade 0.18s ease-out;
+  }
+  dialog[open].leaving {
+    animation: enter 0.14s ease-in reverse forwards;
+    pointer-events: none;
+  }
+  dialog[open].leaving::backdrop {
+    animation: fade 0.14s ease-in reverse forwards;
+  }
+  .menuPanel {
+    opacity: 0;
+    transform: translateY(-5px);
+    transition:
+      opacity 0.15s,
+      transform 0.15s,
+      display 0.15s allow-discrete,
+      overlay 0.15s allow-discrete;
+  }
+  .menuPanel:popover-open {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    .menuPanel:popover-open {
+      opacity: 0;
+      transform: translateY(-5px);
+    }
+  }
+  .card {
+    transition:
+      transform 0.19s cubic-bezier(0.2, 0.8, 0.25, 1),
+      opacity 0.15s,
+      box-shadow 0.18s;
+    animation: fade 0.18s ease-out;
+  }
+  .card.landed {
+    animation: landed 0.32s ease-out;
+  }
+  footer {
+    transition:
+      opacity 0.16s,
+      transform 0.2s,
+      visibility 0.2s;
+  }
+  footer svg,
+  button,
+  .find {
+    transition:
+      background-color 0.15s,
+      box-shadow 0.15s,
+      transform 0.16s,
+      opacity 0.14s;
+  }
+  .profileTab,
+  .scroll,
+  .board {
+    animation: enter 0.18s ease-out;
+  }
+  aside {
+    animation:
+      fade 0.18s ease-out,
+      fade 0.18s 2.8s reverse forwards;
+  }
+}
+
+footer[aria-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(35%);
+}
+.find input {
+  padding-right: 7px;
+  text-overflow: ellipsis;
+}
