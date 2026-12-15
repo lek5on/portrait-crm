@@ -363,6 +363,36 @@ def inquiry_scenario(port, provider):
         assert state["orders"][0]["status"] == 0
         assert len(state["messages"]) == 3
         print("OK: new client, existing client, no auto-order, explicit draft, two inquiry topics")
+        order = state["orders"][0]
+        oid = order["id"]
+        body = f"Уточните срок заказа №{oid}"
+        provider.return_value = json.dumps(dict(
+            intent="По заказу", existing=oid, notes="Вопрос о сроке",
+            name=None, contact=None, budget=None, deadline=None,
+            items=[], missing=[], questions=[],
+        ))
+        click("Разбор ИИ")
+        dialog.locator("textarea").fill(body)
+        click("Разобрать")
+        preview = dialog.locator(".matchedOrder")
+        expect(preview).to_contain_text("Черновик")
+        expect(preview).to_contain_text("В этом статусе с")
+        preview.locator("summary").click()
+        expect(preview.get_by_text("История статусов")).to_be_visible()
+        click("Сохранить переписку")
+        expect(dialog).to_be_hidden()
+        saved = m.data()["messages"][0]
+        assert saved["parent"] == oid and saved["body"] == body and saved["client"] == order["client"]
+        base = f"http://127.0.0.1:{port}/api/"
+        other = page.request.post(base+"order", data=dict(name="Иван", channel="VK", status=0)).json()
+        cid = page.request.get(base+f"order/{other}").json()["client"]
+        data = dict(parent=oid, channel="VK", body=body, client=cid)
+        assert page.request.post(base+"message", data=data).status == 409
+        assert page.request.post(base+"trash", data=dict(id=oid, version=order["version"])).ok
+        data["client"] = order["client"]
+        assert page.request.post(base+"message", data=data).status == 409
+        assert len(m.data()["messages"]) == 4
+        print("OK: order preview, status date, linked message, wrong owner and deleted order")
         browser.close()
 
 

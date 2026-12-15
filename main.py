@@ -70,6 +70,7 @@ class Order(Customer):
 
 
 class Message(Source):
+    parent: int | None = Field(default=None, gt=0, le=2147483647)
     client: int | None = None
     new_client: Customer | None = None
 
@@ -240,9 +241,15 @@ def message(x: Message):
                 "select id from clients where id=%s and deleted_at is null for update",
                 (cid,),
             ).fetchone(), "Клиент недоступен. Выберите другую карточку.")
+        if x.parent is not None:
+            check(x.client is not None and c.execute(
+                """select id from orders where id=%s and client=%s
+                   and deleted_at is null and cleared_at is null for update""",
+                (x.parent, cid),
+            ).fetchone(), "Заказ недоступен или клиент изменился. Повторите разбор.")
         c.execute(
-            "insert into messages(client,channel,body) values(%s,%s,%s)",
-            (cid, x.channel, x.body),
+            "insert into messages(client,parent,channel,body) values(%s,%s,%s,%s)",
+            (cid, x.parent, x.channel, x.body),
         )
         return cid
 

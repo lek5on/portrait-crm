@@ -84,7 +84,7 @@ type Data = {
     client: number;
     body: string;
     channel: string;
-    parent: number;
+    parent: number | null;
     at: string;
   }[];
 };
@@ -1198,7 +1198,9 @@ function App() {
         const id = await api(kind, payload);
         show("");
         tell(kind === "order" ? "Заказ №" + id + " сохранён" :
-          kind === "message" ? "Переписка сохранена у клиента №" + id : "Сохранено");
+          kind === "message" ? (payload.parent
+            ? "Переписка сохранена в заказе №" + payload.parent
+            : "Переписка сохранена у клиента №" + id) : "Сохранено");
         await load();
       } catch (e) {
         await load();
@@ -1290,6 +1292,9 @@ function App() {
   );
   const inquiry = form.analysis?.intent === "Общий вопрос";
   const existingOrder = form.analysis?.intent === "По заказу";
+  const matched: (Order & { stage_name: string }) | undefined = form.analysis?.matched;
+  const lastChange = matched?.history?.at(-1);
+  const linked = matched && matched.client === form.client;
   const onlyMessage = existingOrder || (inquiry && !form.asDraft);
   const hasClientData = [form.name, form.contact, form.identifier, form.username]
     .some(value => value?.trim());
@@ -2284,23 +2289,21 @@ function App() {
                 run(async () => {
                   const sourceText = { channel: form.channel, body: form.body };
                   const a = await api("analyze", sourceText);
-                  const c = a.intent === "По заказу" && a.existing
-                    ? (await api("order/" + a.existing))?.client
+                  const matched = a.intent === "По заказу" && a.existing
+                    ? await api("order/" + a.existing)
                     : null;
-                  const owner: Client | undefined = c
-                    ? byId.get(c) ?? (await api("data?client=" + c)).clients[0]
-                    : undefined;
+                  const owner: Client | undefined = matched?.owner;
                   open("order", {
                     ...fields(),
                     ...sourceText,
-                    analysis: a,
+                    analysis: { ...a, matched },
                     name: owner?.name || a.name || "",
                     contact: owner?.contact || a.contact || "",
                     items: a.items,
                     notes: a.notes,
                     budget: a.budget,
                     deadline: a.deadline,
-                    client: owner?.deleted_at ? null : c || null,
+                    client: owner?.deleted_at ? null : owner?.id ?? null,
                   });
                   if (owner && !owner.deleted_at) selectExisting(owner);
                 })
@@ -2493,6 +2496,28 @@ function App() {
                   {result.intent} {result.existing && "№" + result.existing}
                 </h3>
                 <div className="analysisReview">
+                  {matched ? (
+                    <section className="matchedOrder">
+                      <div className="row">
+                        <strong>{matched.stage_name}</strong>
+                        {lastChange && <span>В этом статусе с {date(lastChange.at)}</span>}
+                      </div>
+                      <details>
+                        <summary>Открыть заказ №{matched.id}</summary>
+                        <p>{matched.channel} · {summary(matched)}</p>
+                        <p>Итого · {money(matched.total)}</p>
+                        {matched.deadline && <p>Срок · {matched.deadline}</p>}
+                        {matched.budget && <p>Бюджет · {matched.budget}</p>}
+                        {matched.notes && <p>{matched.notes}</p>}
+                        <h4>История статусов</h4>
+                        {matched.history?.map((h, i) => (
+                          <p key={i}>{date(h.at)} · {stages[h.stage]}</p>
+                        ))}
+                      </details>
+                    </section>
+                  ) : existingOrder && result.existing ? (
+                    <b>Заказ №{result.existing} не найден или удалён.</b>
+                  ) : null}
                   {result.notes && <p>{result.notes}</p>}
                   <details open={!result.notes}>
                     <summary>Исходное сообщение</summary>
@@ -2530,6 +2555,11 @@ function App() {
             {onlyMessage ? (
               <>
                 {selectClient}
+                {existingOrder && !searching && form.client && (
+                  <p role="status">{linked
+                    ? `Проверьте отправителя. Сообщение сохранится у клиента и в заказе №${matched.id}.`
+                    : (matched ? "Выбран другой клиент. " : "") + "Сообщение сохранится только у клиента, без привязки к заказу."}</p>
+                )}
                 {!searching && !form.client && inquiry && (
                   <>
                     {contacts}
@@ -2543,6 +2573,7 @@ function App() {
                     save({
                       channel: form.channel,
                       body: form.body,
+                      ...(linked ? { parent: matched.id } : {}),
                       ...(form.client
                         ? { client: form.client }
                         : { new_client: {

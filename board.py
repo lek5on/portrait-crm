@@ -229,7 +229,14 @@ def deleted_clients():
 def detail(oid: int):
     with db() as c:
         return c.execute(
-            """select client,(select json_agg(h order by at,h.id) from history h where parent=o.id) history from orders o where id=%s and deleted_at is null""",
+            """select o.id,o.client,o.status,o.channel,o.deadline,o.notes,o.budget,s.name as stage_name,
+               (select json_agg(h order by at,h.id) from history h where parent=o.id) history,
+               coalesce((select json_agg(i order by i.id) from items i where parent=o.id),'[]') items,
+               (select sum(price) from items where parent=o.id) total,
+               json_build_object('id',c.id,'name',c.name,'contact',c.contact,'deleted_at',c.deleted_at,
+                 'identities',coalesce((select json_agg(i) from identities i where i.client=c.id),'[]')) owner
+               from orders o join stages s on s.id=o.status join clients c on c.id=o.client
+               where o.id=%s and o.deleted_at is null and o.cleared_at is null""",
             (oid,),
         ).fetchone()
 

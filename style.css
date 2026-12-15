@@ -1955,3 +1955,14 @@ dialog.orderDialog > div:first-child {
 .inquiryMode button { flex: 1; padding-inline: 5px; font-size: 13px; white-space: normal }
 .inquiryMode p { margin: 8px 0 }
 .orderDialog > button.primary { white-space: normal; line-height: 1.3; padding-block: 9px }
+
+.matchedOrder {
+  background: var(--well);
+  border-radius: 12px;
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.matchedOrder .row { flex-wrap: wrap; gap: 4px 12px }
+.matchedOrder span { color: var(--sub); font-size: 13px }
+.matchedOrder summary { margin-top: 10px; color: var(--fg); font-weight: 500 }
+.matchedOrder h4 { margin: 14px 0 4px }
