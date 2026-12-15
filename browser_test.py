@@ -91,7 +91,7 @@ def scenario(port):
         page.locator("tbody tr").first.click()
         close()
         page.get_by_label("Сбросить фильтры", exact=True).click()
-        click("Канбан")
+        click("Воронка")
         click("Настроить статусы")
         click("Добавить статус")
         page.get_by_label("Название статуса").fill("Контроль")
@@ -227,7 +227,7 @@ def scenario(port):
         click("Сортировка")
         click("Сначала старые")
         expect(page.locator("tbody tr").first).to_contain_text("1001")
-        click("Канбан")
+        click("Воронка")
         print(
             "OK: manual drag order, sort reset, table and client sorting, client recovery"
         )

@@ -1288,7 +1288,7 @@ function App() {
             <>
               {" "}
               <div className="switch">
-                {["Канбан", "Таблица"].map((v, i) => (
+                {["Воронка", "Таблица"].map((v, i) => (
                   <button
                     key={v}
                     aria-pressed={table === !!i}
