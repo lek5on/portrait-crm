@@ -10,10 +10,15 @@ def scenario(port):
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome", headless=True)
         page = browser.new_page()
-        page.set_default_timeout(20000)
-        page.goto(f"http://127.0.0.1:{port}")
+        page.set_default_timeout(25000)
+        page.on("pageerror", lambda e: print(e))
+        page.on(
+            "response", lambda r: print(r.url, r.status) if r.status >= 400 else None
+        )
+        assert page.goto(f"http://127.0.0.1:{port}/").ok
 
         def click(label):
+            print(label, flush=True)
             page.get_by_role("button", name=label, exact=True).click()
 
         click("Разбор ИИ")
@@ -42,6 +47,113 @@ def scenario(port):
         click("Аналитика")
         expect(page.locator(".charts")).to_contain_text("12 345")
         print("OK: browser, transcript through shipping and revenue")
+
+        def submit(label):
+            with page.expect_response("**/api/data"):
+                click(label)
+
+        def close():
+            click("Закрыть")
+
+        def select(label, value):
+            page.get_by_label(label, exact=True).select_option(label=value)
+
+        click("Клиенты")
+        click("Фильтры")
+        select("Группа клиентов", "С перепиской")
+        select("Каналы", "Telegram")
+        click("Показать · 1")
+        page.get_by_label("Поиск").fill("Марина")
+        page.locator(".entry").first.click()
+        click("Данные")
+        page.get_by_label("Имя", exact=True).fill("Марина Орлова")
+        submit("Сохранить")
+        page.locator(".entry").first.click()
+        click("Переписка")
+        expect(page.locator("dialog")).to_contain_text("юбилею")
+        click("Заказ №1001")
+        expect(page.locator("dialog")).to_contain_text("Отправлен")
+        close()
+        click("Заказы")
+        click("Тёмная тема")
+        page.reload()
+        expect(page.locator("main")).to_have_class("dark")
+        click("Светлая тема")
+        click("Фильтры")
+        select("Каналы", "Telegram")
+        select("Статусы", "Отправлен")
+        select("Сумма", "От 10 000 ₽")
+        click("Показать · 1")
+        click("Таблица")
+        expect(page.locator("tbody tr")).to_have_count(1)
+        page.locator("tbody tr").first.click()
+        close()
+        page.get_by_label("Сбросить фильтры", exact=True).click()
+        click("Канбан")
+        click("Настроить статусы")
+        click("Добавить статус")
+        page.get_by_label("Название статуса").fill("Контроль")
+        click("#328768")
+        page.locator("dialog select").select_option(label="Перед «Ждём фото»")
+        submit("Сохранить статус")
+        close()
+        expect(page.locator(".columnTitle").nth(2)).to_have_text("Контроль")
+        expect(page.locator("article .dot").nth(2)).to_have_css(
+            "background-color", "rgb(50, 135, 104)"
+        )
+        click("Контроль")
+        page.get_by_label("Название статуса").fill("Проверено")
+        submit("Сохранить статус")
+        close()
+        page.locator(".card").click()
+        select("Статус заказа", "Проверено")
+        submit("Сохранить")
+        click("Настроить статусы")
+        click("Удалить статус Проверено")
+        expect(
+            page.get_by_role("button", name="Удалить статус", exact=True)
+        ).to_be_disabled()
+        click("Отмена")
+        click("Удалить статус Проверено")
+        page.locator("dialog select").select_option("1")
+        submit("Удалить статус")
+        close()
+        expect(page.locator("article").nth(1).locator(".card")).to_have_count(1)
+        page.locator(".board").evaluate("e=>e.scrollLeft=0")
+        with page.expect_response("**/api/data"):
+            page.locator(".card").drag_to(page.locator("article").nth(2).locator("h3"))
+        expect(page.locator("article").nth(2).locator(".card")).to_have_count(1)
+        page.locator(".card").hover()
+        page.mouse.down()
+        page.mouse.move(450, 340, steps=6)
+        expect(page.locator("footer")).to_be_visible()
+        page.locator("footer").hover()
+        with page.expect_response("**/api/data"):
+            page.mouse.up()
+        expect(page.locator(".card")).to_have_count(0)
+        click("Корзина")
+        submit("Восстановить")
+        close()
+        expect(page.locator(".card")).to_have_count(1)
+        click("Новый заказ")
+        page.get_by_label("Имя", exact=True).fill("Анна")
+        click("Добавить")
+        click("Удалить изделие")
+        submit("Сохранить")
+        page.get_by_label("Поиск").fill("Анна")
+        page.locator(".card").click()
+        click("Удалить заказ")
+        submit("В корзину")
+        page.get_by_label("Сбросить фильтры", exact=True).click()
+        for w in [320, 390, 768, 1024, 1440]:
+            page.set_viewport_size(dict(width=w, height=810))
+            assert page.locator("body").evaluate("e=>e.scrollWidth") <= w, w
+        click("Настроить статусы")
+        expect(page.locator("dialog")).to_be_visible()
+        close()
+        print(
+            "OK: themes, clients, filters, status editing, drag, trash, restore, mobile"
+        )
         browser.close()
 
 
