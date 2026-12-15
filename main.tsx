@@ -1,3 +1,4 @@
+import Analytics, { type Reports, type Waiting } from "./Analytics";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -676,7 +677,7 @@ function App() {
     [modal, setModal] = useState(""),
     [form, F] = useState<any>({}),
     [tab, T] = useState(0),
-    [reports, R] = useState<any[][]>(),
+    [reports, R] = useState<Reports>(),
     [drag, D] = useState(-1);
   useEffect(() => {
     if (modal !== "settings") unlock(false);
@@ -737,19 +738,22 @@ function App() {
     const request = ++generation.current;
     inflight.current.clear();
     mark([]);
+    if (page === 2) {
+      const result = await api("reports");
+      if (request === generation.current && latest.current === queryKey) R(result);
+      return;
+    }
     const next = await api(
       "data",
       page === 1
         ? directory
-        : page === 2
-          ? { table: true, stage: "" }
-          : { ...query, limits: limits.current },
+        : { ...query, limits: limits.current },
     );
     if (request !== generation.current || latest.current !== queryKey) return;
     listRoot.current?.scrollTo(0, 0);
     setLoadedTable(table);
     set(next);
-    if (page === 2) R(await api("reports"));
+
   }
   useEffect(() => {
     generation.current++;
@@ -1006,6 +1010,21 @@ function App() {
       });
     } else open("order", fields(o));
   }
+  function reportOrder(row: Waiting) {
+    run(async () => {
+      const profile: Data = await api("data?client=" + row.client);
+      if (latest.current !== "analytics") return;
+      const item = profile.orders.find(o => o.id === row.id && !o.deleted_at);
+      const owner = profile.clients[0];
+      if (!item || !owner) {
+        await load();
+        throw Error("Заказ больше не доступен. Отчёт обновлён.");
+      }
+      set(profile);
+      open("order", { ...fields(item), name: owner.name, contact: owner.contact });
+      selectExisting(owner);
+    });
+  }
   function save(f: any, kind = "order") {
     run(async () => {
       const {
@@ -1252,6 +1271,7 @@ function App() {
                 key={i}
                 className={page === i ? "on" : ""}
                 onClick={() => {
+                  if (i !== page) R(undefined);
                   go(i);
                   search("");
                 }}
@@ -1284,6 +1304,11 @@ function App() {
             {["Заказы", "Клиенты", "Аналитика"][page]}{" "}
             {page !== 2 && <small>{total}</small>}
           </h1>
+          {page === 2 && <div className="reportTools">За всё время
+            <button className="border" disabled={busy} onClick={() => run(load)}>
+              <RotateCcw/> Обновить
+            </button>
+          </div>}
           {!page && (
             <>
               {" "}
@@ -1462,7 +1487,7 @@ function App() {
           )}
         </div>{" "}
         {!modal && warning}
-        {!data ? (
+        {!data && page !== 2 ? (
           <button onClick={() => run(load)}>
             {busy ? "Загрузка…" : "Обновить"}
           </button>
@@ -1579,7 +1604,7 @@ function App() {
                         >
                           {s}
                         </button>
-                        <small>{data.counts?.[i] ?? 0}</small>
+                        <small>{data?.counts?.[i] ?? 0}</small>
                         <SortMenu
                           column={s}
                           mode={sorts[i] || "manual"}
@@ -1660,7 +1685,7 @@ function App() {
                             </button>
                           );
                         })}
-                        {group.length < (data.counts?.[i] ?? 0) && (
+                        {group.length < (data?.counts?.[i] ?? 0) && (
                           <button
                             className="more"
                             disabled={pending.includes(i)}
@@ -1719,47 +1744,9 @@ function App() {
             {nextRows}
           </div>
         ) : (
-          <div className="scroll">
-            {reports ? (
-              <div className="charts">
-                {["Выручка по месяцам", "Воронка заказов"].map((h, i) => (
-                  <div key={i}>
-                    <h2>{h}</h2>
-                    {reports[i].map((r, j) => (
-                      <div key={j} className="bar">
-                        <div className="row">
-                          {i
-                            ? stages[r.stage] +
-                              (all.find((a) => a.id === r.stage)?.archived
-                                ? " (архив)"
-                                : "")
-                            : r.month}
-                          <b>{i ? r.total : money(r.revenue)}</b>
-                        </div>
-                        <div>
-                          <div
-                            style={{
-                              width:
-                                (100 * (r.total ?? r.revenue)) /
-                                  Math.max(
-                                    1,
-                                    ...reports[i].map(
-                                      (a) => a.total ?? a.revenue,
-                                    ),
-                                  ) +
-                                "%",
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                    {!reports[i].length && "Пока нет оплат"}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              "Загрузка…"
-            )}
+          <div className="scroll reportScroll">
+            {reports ? <Analytics reports={reports} openOrder={reportOrder} />
+              : !err && <p>Загрузка отчётов…</p>}
           </div>
         )}
       </section>

@@ -2,7 +2,7 @@ FROM node:22-alpine AS web
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
-COPY index.html main.tsx style.css tsconfig.json ./
+COPY index.html *.tsx style.css tsconfig.json ./
 RUN npm run build
 FROM python:3.12-slim
 WORKDIR /app

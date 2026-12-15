@@ -404,8 +404,7 @@ textarea {
   resize: vertical;
 }
 .pair,
-.item,
-.charts {
+.item {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
@@ -445,23 +444,6 @@ aside {
   transform: translateX(-50%);
   padding: 12px 20px;
   border-radius: 25px;
-}
-.charts {
-  gap: 6vw;
-  padding-bottom: 30px;
-}
-.bar {
-  margin-top: 22px;
-}
-.bar > div + div {
-  background: var(--well);
-  margin-top: 8px;
-  border-radius: 6px;
-}
-.bar > div + div div {
-  height: 9px;
-  background: var(--fg);
-  border-radius: 6px;
 }
 @media (max-width: 950px) {
   .toolbar,
@@ -538,9 +520,7 @@ aside {
     gap: 10px;
     margin-right: -4vw;
   }
-  .charts {
-    grid-template-columns: 1fr;
-  }
+
   .entry {
     white-space: normal;
     overflow-wrap: anywhere;
@@ -1811,4 +1791,114 @@ dialog.orderDialog > div:first-child {
 }
 .orderTable th:last-child .sortHeading {
   justify-content: flex-end;
+}
+
+.reportTools, .reportPages, .reportTitle {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--sub);
+}
+.reportTools { margin-left:auto }
+.reportScroll { padding: 0 5px 36px 0 }
+.charts {
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.reportTotals, .reportPair {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+.reportTotals > div { padding: 0 2vw; border-left: 1px solid var(--line) }
+.reportTotals > div:first-child { padding-left: 0; border: 0 }
+.reportTotals dt { color:var(--sub); font-size:13px }
+.reportTotals dd {
+  margin: 5px 0 3px;
+  font-weight: 600;
+  font-size: clamp(22px,2.1vw,34px);
+  letter-spacing: -.035em;
+}
+.reportPair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5vw }
+.reportTitle { min-height: 36px; justify-content: space-between; margin-bottom: 13px; flex-wrap:wrap }
+.reportTitle h2 { font-size: 18px; font-weight:600; color:var(--fg); letter-spacing:-.02em }
+.reportTitle .switch button { font-size:13px; min-height:28px; padding:0 12px }
+.reportLine {
+  display:grid;
+  grid-template-columns: 84px minmax(0,1fr) minmax(106px,auto);
+  gap: 15px;
+  align-items:center;
+  min-height: 36px;
+  font-size: 13px;
+}
+.reportLine time { text-transform:capitalize }
+.reportLine strong, .cancellations strong { text-align:right; font-weight: 550; white-space:nowrap }
+.measure { background:var(--well); border-radius:3px; height:9px; overflow:hidden }
+.measure i { display:block; height:100%; background:var(--fg); border-radius:inherit; transition:width .24s ease-out }
+.monthRows { max-height: 324px; overflow:auto; scrollbar-width:thin }
+.monthRows .measure {height:15px}
+.funnelLine { grid-template-columns: minmax(120px, 38%) 1fr 40px; min-height:32px; overflow-wrap:anywhere }
+.cancellations { margin-top:9px; padding-top:11px; border-top:1px solid var(--line); font-size:13px; color:var(--sub) }
+.reportBlock { padding:22px 0 }
+.reportBlock + .reportBlock {border-top:1px solid var(--line)}
+.reportTable { overflow:auto }
+.reportTable tr:hover {cursor:default}
+.reportTable :is(th,td) { text-align:right; padding:11px 8px }
+.reportTable :is(th,td):first-child {text-align:left; padding-left:0; font-weight:500}
+.reportTable :is(th,td):last-child {padding-right:0}
+.conversion { display:grid; grid-template-columns:minmax(40px,140px) 78px; align-items:center; justify-content:end }
+.conversion .measure {height:6px}
+.reportTitle select {max-width:100%; border:1px solid var(--line); color:var(--fg); font-size:13px; min-height:34px}
+.waitingRow, .waitingLabels {
+  display:grid;
+  grid-template-columns: .55fr 1.4fr 1.4fr .95fr .72fr;
+  gap:10px;
+  text-align:left;
+  padding:12px 0;
+  width:100%;
+  border-radius:0;
+  border-bottom:1px solid var(--line);
+  font-size:14px;
+  font-weight:400;
+  overflow-wrap:anywhere;
+  white-space:normal;
+}
+.waitingLabels {color:var(--sub);font-size:13px}
+.waitingLabels div:last-child {text-align:right}
+.waitingRow span {justify-content:flex-end; white-space:nowrap}
+.waitingRow svg {color:var(--sub);width:15px}
+.reportPages {justify-content:flex-end;margin-top:16px}
+@media (max-width:900px) {
+  .reportPair {grid-template-columns: 1fr; gap:26px}
+  .reportTotals {grid-template-columns: 1fr 1fr;row-gap:20px}
+  .reportTotals > div:nth-child(odd) {border:0;padding-left:0}
+}
+@media (max-width:680px) {
+  .reportTools {font-size:12px;gap:6px}
+  .reportScroll {padding-right:0}
+  .reportTotals {padding:16px 0}
+  .reportTotals dd {font-size:clamp(17px,4.7vw,23px)}
+  .reportTotals dt {font-size:12px}
+  .reportTotals > div:nth-child(even) {padding:0 0 0 3vw}
+  .reportTitle h2 {font-size:16px}
+  .reportTitle {gap:8px}
+  .reportLine {gap:8px;grid-template-columns:74px 1fr auto;font-size:12px}
+  .funnelLine {grid-template-columns:42% 1fr 31px}
+  .reportTable table {white-space:normal;font-size:12px}
+  .reportTable :is(th,td) {padding:10px 4px;font-size:12px}
+  .reportTable td {white-space:nowrap}
+  .conversion {display:block}
+  .conversion .measure {display:none}
+  .waitingLabels {display:none}
+  .waitingRow {grid-template-columns: 1fr auto;gap:5px;font-size:13px}
+  .waitingRow b {grid-row:1;grid-column:2;text-align:right}
+  .waitingRow div:nth-child(2) {grid-row:1;grid-column:1;font-weight:550}
+  .waitingRow div:nth-child(3), .waitingRow time {color:var(--sub);grid-column:1}
+  .waitingRow span {grid-row:2 / 4;grid-column:2}
+}
+@media (prefers-reduced-motion:reduce) {
+  .measure i {transition:none}
 }
