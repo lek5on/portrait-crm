@@ -3,7 +3,8 @@ from pydantic import AwareDatetime
 import json
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
-from database import db, os
+from database import db
+from ai_config import configured
 from workflow import lock, check, available
 
 router = APIRouter()
@@ -128,7 +129,7 @@ def board(x: BoardQuery):
                 stages=c.execute(
                     "select s.*, (select count(*) from orders where status=s.id and deleted_at is null) as quantity from stages s order by position,id"
                 ).fetchall(),
-                configured=bool(os.getenv("OPENAI_API_KEY")),
+                configured=configured(),
                 messages=[],
             )
             result["orders"] = c.execute(

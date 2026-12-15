@@ -288,7 +288,7 @@ if __name__ == "__main__":
             os.environ,
             PGOPTIONS="-c search_path=" + schema,
             SEED="0",
-            OPENAI_API_KEY="fixture",
+            CLOUD_RU_API_KEY="", OPENAI_API_KEY="fixture",
         ):
             test()
     finally:
