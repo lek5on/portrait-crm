@@ -261,6 +261,38 @@ def scenario(port):
         browser.close()
 
 
+def channel_scenario(port, provider):
+    """Changing the channel must not add customer fields to the analysis request."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page()
+        page.set_default_timeout(12000)
+        page.goto(f"http://127.0.0.1:{port}/")
+        page.get_by_role("button", name="Разбор ИИ", exact=True).click()
+        dialog = page.locator("dialog")
+        for index in (1, 2, 3, 0):
+            channel, body, _ = cases[index]
+            dialog.get_by_label("Канал", exact=True).select_option(channel)
+            dialog.locator("textarea").fill(body)
+            with page.expect_response("**/api/analyze") as response:
+                dialog.get_by_role("button", name="Разобрать", exact=True).click()
+            assert response.value.request.post_data_json == dict(channel=channel, body=body)
+            assert response.value.status == 200
+            expect(dialog.get_by_role("button", name="Создать черновик")).to_be_visible()
+            if index == 1:
+                expect(dialog.get_by_label("Людей", exact=True)).to_have_value("4")
+                expect(dialog.get_by_label("Цена, ₽", exact=True)).to_have_value("")
+                expect(dialog.get_by_label("Бюджет", exact=True)).to_have_value("до 25к")
+            if index == 0:
+                break
+            dialog.get_by_role("button", name="Закрыть", exact=True).click()
+            expect(dialog).to_be_hidden()
+            page.get_by_role("button", name="Разбор ИИ", exact=True).click()
+        assert provider.call_count == 4 and not m.data()["orders"]
+        print("OK: four channel payloads, WhatsApp family draft, no automatic saves")
+        browser.close()
+
+
 def empty_bin_scenario(port):
     """Run only on this script's disposable schema."""
     with sync_playwright() as p:
@@ -338,7 +370,7 @@ if __name__ == "__main__":
             PGOPTIONS="-c search_path=" + schema,
             SEED="0",
             CLOUD_RU_API_KEY="", OPENAI_API_KEY="fixture",
-        ), patch.object(m, "provider", return_value=json.dumps(fixture)):
+        ), patch.object(m, "provider", return_value=json.dumps(fixture)) as provider:
             with socket.socket() as sock:
                 sock.bind(("127.0.0.1", 0))
                 port = sock.getsockname()[1]
@@ -350,7 +382,14 @@ if __name__ == "__main__":
             try:
                 while not server.started and worker.is_alive():
                     time.sleep(0.1)
-                if "--empty-bin" in sys.argv:
+                if "--channels" in sys.argv:
+                    provider.return_value = json.dumps(dict(
+                        fixture, name=None, contact=None, deadline=None,
+                        notes="Семейный портрет с собакой", budget="до 25к",
+                        items=[dict(size=None, people=4, price=None)],
+                    ))
+                    channel_scenario(port, provider)
+                elif "--empty-bin" in sys.argv:
                     empty_bin_scenario(port)
                 else:
                     scenario(port)

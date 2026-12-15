@@ -135,7 +135,9 @@ async function api(path: string, body?: unknown) {
     throw Error(
       typeof result.detail === "string"
         ? result.detail
-        : "Проверьте значения полей, количество людей и цены.",
+        : path === "analyze"
+          ? "Выберите канал и введите текст переписки до 30 000 символов."
+          : "Проверьте значения полей, количество людей и цены.",
     );
   return result;
 }
@@ -2274,13 +2276,14 @@ function App() {
               disabled={!data?.configured || busy || !form.body.trim()}
               onClick={() =>
                 run(async () => {
-                  const a = await api("analyze", form);
+                  const sourceText = { channel: form.channel, body: form.body };
+                  const a = await api("analyze", sourceText);
                   const c = a.existing
                     ? (await api("order/" + a.existing))?.client
                     : null;
                   open("order", {
                     ...fields(),
-                    ...form,
+                    ...sourceText,
                     analysis: a,
                     name: a.name || "",
                     contact: a.contact || "",
