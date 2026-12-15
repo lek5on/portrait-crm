@@ -767,7 +767,7 @@ footer.hot {
 }
 .directory > :is(.entry, .directoryHead) {
   display: grid;
-  grid-template-columns: 1.2fr 1fr 0.55fr minmax(112px, 0.85fr) 1fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(74px, 0.55fr) minmax(124px, 0.85fr) minmax(0, 1fr);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1784,6 +1784,7 @@ dialog.orderDialog > div:first-child {
   padding-block: 0;
 }
 .sortHeading {
+  justify-content: flex-start;
   width: 100%;
   min-height: 42px;
   padding: 0;
