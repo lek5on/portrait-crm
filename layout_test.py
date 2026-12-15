@@ -29,7 +29,9 @@ with sync_playwright() as p:
         header_y = board.locator("h3").first.bounding_box()["y"]
         first.hover()
         t.mouse.wheel(0, 320)
-        t.wait_for_function("document.querySelector('.stack').scrollTop > 0", timeout=5000)
+        t.wait_for_function(
+            "document.querySelector('.stack').scrollTop > 0", timeout=5000
+        )
         assert second.evaluate("e => e.scrollTop") == 0
         assert board.evaluate("e => e.scrollTop") == 0
         assert board.locator("h3").first.bounding_box()["y"] == header_y
@@ -37,19 +39,35 @@ with sync_playwright() as p:
             previous = first.evaluate("e => e.scrollTop")
             second.hover()
             t.mouse.wheel(0, 240)
-            t.wait_for_function("document.querySelectorAll('.stack')[1].scrollTop > 0", timeout=5000)
+            t.wait_for_function(
+                "document.querySelectorAll('.stack')[1].scrollTop > 0", timeout=5000
+            )
             assert first.evaluate("e => e.scrollTop") == previous
         stacks.evaluate_all("els => els.forEach(el => el.scrollTop = 0)")
         if "--capture" in sys.argv and name in ("light", "dark", "mobile"):
             t.screenshot(path="previews/" + name + ".png")
     t.set_viewport_size({"width": 1360, "height": 820})
+    expect(first.locator(".card")).to_have_count(12)
+    first.evaluate("el=>el.scrollTop=el.scrollHeight")
+    expect(first.locator(".card")).to_have_count(24, timeout=10000)
+    expect(second.locator(".card")).to_have_count(12)
+    y = first.evaluate("e=>e.scrollTop")
+    t.locator(".miniSort").nth(1).click()
+    with t.expect_response("**/api/data"):
+        t.get_by_role("button", name="Сначала старые", exact=True).click()
+    expect(first.locator(".card")).to_have_count(24)
+    assert first.evaluate("e=>e.scrollTop") == y
     t.get_by_text("Фильтры", exact=True).click()
     t.get_by_label("Каналы", exact=True).select_option(label="Telegram")
-    t.locator("dialog .primary").click()
-    count = t.locator(".card").count()
+    t.locator(".filterOptions .primary").click()
+    expect(t.locator("h1 small")).not_to_have_text("500")
+    count = int(t.locator("h1 small").inner_text())
     assert count > 0
     t.get_by_text("Таблица", exact=True).click()
     expect(t.locator("tbody tr")).to_have_count(count)
     assert not failures, failures
-    print("OK: independent column scrolling, both themes, five layouts, table matches board", count)
+    print(
+        "OK: independent column scrolling, both themes, five layouts, table matches board",
+        count,
+    )
     browser.close()
