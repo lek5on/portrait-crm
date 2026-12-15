@@ -1,0 +1,14 @@
+create type channel as enum ('Telegram','WhatsApp','Сайт','VK');
+create table clients(id serial primary key,name text not null,contact text not null default '');
+create table identities(client int references clients not null,channel channel not null,kind text not null,value text not null,primary key(channel,kind,value));
+create index on identities(client);
+create table orders(id serial primary key, client int not null references clients,channel channel not null,status int not null check(status between 0 and 8),deadline text,budget text,notes text,paid numeric(14,2),version int not null default 1);
+alter sequence orders_id_seq restart with 1001;
+create index on orders(client);
+create index on orders(status,channel);
+create table items(id serial primary key, parent int not null references orders,size text,people int check(people>0),price numeric(12,2) check(price>=0));
+create index on items(parent);
+create table history(id serial primary key,parent int not null references orders,prev int,stage int not null check(stage between 0 and 8),at timestamptz not null default clock_timestamp());
+create index on history(parent,at);
+create table messages(id serial primary key,client int not null references clients,parent int references orders,channel channel not null,body text not null,at timestamptz default now());
+create index on messages(client);
