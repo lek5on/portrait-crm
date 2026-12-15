@@ -59,6 +59,21 @@ with sync_playwright() as p:
     expect(first.locator(".card")).to_have_count(loaded_cards)
     assert first.evaluate("e=>e.scrollTop") == y
     t.get_by_text("Фильтры", exact=True).click()
+    t.get_by_label("Статусы", exact=True).select_option(label="Черновик")
+    t.locator(".filterOptions .primary").click()
+    expect(stacks).to_have_count(1)
+    expect(first.locator(".card")).to_have_count(12)
+    first.locator(".more").click()
+    expect(first.locator(".card")).to_have_count(loaded_cards)
+    assert first.evaluate("""el => el.scrollHeight > el.clientHeight &&
+        [...el.querySelectorAll('.card')].every(card =>
+          card.querySelector('.foot').getBoundingClientRect().bottom <=
+          card.getBoundingClientRect().bottom)""")
+    first.evaluate("el => el.scrollTop = el.scrollHeight")
+    expect(first.locator(".card").last).to_be_in_viewport()
+    t.get_by_role("button", name="Сбросить фильтры", exact=True).click()
+    expect(t.locator("h1 small")).to_have_text("200")
+    t.get_by_text("Фильтры", exact=True).click()
     t.get_by_label("Каналы", exact=True).select_option(label="Telegram")
     t.locator(".filterOptions .primary").click()
     expect(t.locator("h1 small")).not_to_have_text("200")

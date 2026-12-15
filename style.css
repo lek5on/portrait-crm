@@ -615,7 +615,11 @@ article:only-child {
 article:only-child .stack {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  grid-auto-rows: max-content;
   column-gap: 10px;
+}
+article:only-child .stack > .more {
+  grid-column: 1 / -1;
 }
 article.over {
   background: var(--active);
