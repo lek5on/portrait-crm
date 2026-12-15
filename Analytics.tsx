@@ -52,11 +52,30 @@ function Bar({ value, max }: { value: number; max: number }) {
 export default function Analytics({
   reports,
   openOrder,
+  start,
+  end,
 }: {
+  start: string;
+  end: string;
   reports: Reports;
   openOrder: (row: Waiting) => void;
 }) {
-  const [months, steps, sources, [delivery], waiting] = reports;
+  const [buckets, steps, sources, [delivery], waiting] = reports;
+  const daily = !!start && Date.parse(end) - Date.parse(start) < 32 * 86400000;
+  const months = [...buckets];
+  if (start && buckets.length) {
+    const values = new Map(buckets.map((b) => [b.month, b]));
+    const cursor = new Date(start);
+    if (!daily) cursor.setUTCDate(1);
+    months.length = 0;
+    while (cursor.getTime() <= Date.parse(end)) {
+      const month = cursor.toISOString().slice(0, daily ? 10 : 7);
+      months.push(values.get(month) ?? { month, payments: 0, revenue: 0 });
+      if (daily) cursor.setUTCDate(cursor.getUTCDate() + 1);
+      else cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+    }
+  }
+  const converted = sources.reduce((a, s) => a + s.payments, 0);
   const [stage, setStage] = useState("");
   const [page, setPage] = useState(0);
   const [metric, setMetric] = useState<"revenue" | "payments">("revenue");
@@ -78,9 +97,15 @@ export default function Analytics({
     page,
     Math.max(0, Math.ceil(rows.length / size) - 1),
   );
-  const start = current * size;
+  const offset = current * size;
   return (
     <div className="charts">
+      {start && (
+        <p className="rangeMobile">
+          {dayName.format(new Date(start))} – {dayName.format(new Date(end))} ·
+          МСК
+        </p>
+      )}
       <dl className="reportTotals">
         <div>
           <dt>Выручка</dt>
@@ -94,9 +119,9 @@ export default function Analytics({
         </div>
         <div>
           <dt>Конверсия в оплату</dt>
-          <dd>{orders ? fmt((100 * paid) / orders) + " %" : "—"}</dd>
+          <dd>{orders ? fmt((100 * converted) / orders) + " %" : "—"}</dd>
           <dt>
-            {paid} из {orders} заявок
+            {converted} из {orders} заявок
           </dt>
         </div>
         <div>
@@ -108,7 +133,7 @@ export default function Analytics({
       <div className="reportPair">
         <div>
           <div className="reportTitle">
-            <h2>По месяцам</h2>
+            <h2>{daily ? "По дням" : "По месяцам"}</h2>
             <div className="switch">
               {(["revenue", "payments"] as const).map((key) => (
                 <button
@@ -125,9 +150,11 @@ export default function Analytics({
             {months.map((m) => (
               <div key={m.month} className="reportLine">
                 <time dateTime={m.month}>
-                  {monthName
-                    .format(new Date(m.month + "-01"))
-                    .replace(" г.", "")}
+                  {daily
+                    ? dayName.format(new Date(m.month)).slice(0, 5)
+                    : monthName
+                        .format(new Date(m.month + "-01"))
+                        .replace(" г.", "")}
                 </time>
                 <Bar value={m[metric]} max={peak} />
                 <strong>
@@ -165,6 +192,12 @@ export default function Analytics({
         <div className="reportTitle">
           <h2>Каналы продаж</h2>
         </div>
+        {start && (
+          <p>
+            Из заявок периода учитываются оплаты до{" "}
+            {dayName.format(new Date(end))} включительно.
+          </p>
+        )}
         {sources.length ? (
           <div className="reportTable">
             <table>
@@ -222,6 +255,9 @@ export default function Analytics({
             </select>
           )}
         </div>
+        {start && (
+          <p>Только заказы, перешедшие в текущий статус за выбранный период.</p>
+        )}
         {!rows.length ? (
           <p>
             Нет рабочих заказов, которые оставались на одном этапе дольше пяти
@@ -236,7 +272,7 @@ export default function Analytics({
               <div>Дата перехода</div>
               <div>В статусе</div>
             </div>
-            {rows.slice(start, start + size).map((w) => (
+            {rows.slice(offset, offset + size).map((w) => (
               <button
                 key={w.id}
                 className="waitingRow"
@@ -255,7 +291,7 @@ export default function Analytics({
             ))}
             {rows.length > size && (
               <div className="reportPages">
-                {start + 1}–{Math.min(start + size, rows.length)} из{" "}
+                {offset + 1}–{Math.min(offset + size, rows.length)} из{" "}
                 {rows.length}
                 <div className="arrows">
                   <button
@@ -266,7 +302,7 @@ export default function Analytics({
                     <ChevronLeft />
                   </button>
                   <button
-                    disabled={start + size >= rows.length}
+                    disabled={offset + size >= rows.length}
                     aria-label="Следующие заказы"
                     onClick={() => setPage(current + 1)}
                   >

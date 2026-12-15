@@ -308,6 +308,129 @@ function Menu({
     </>
   );
 }
+const periods = [
+  "За всё время",
+  "За неделю",
+  "За месяц",
+  "За квартал",
+  "За год",
+];
+type Period = { label: string; start: string; end: string };
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+const todayMoscow = () =>
+  new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(
+    new Date(),
+  );
+const displayDay = (s: string) => s.split("-").reverse().join(".");
+function preset(index: number): Period {
+  if (!index) return { label: periods[0], start: "", end: "" };
+  const end = todayMoscow();
+  const first = new Date(end);
+  if (index === 1) first.setUTCDate(first.getUTCDate() - 6);
+  else {
+    const day = first.getUTCDate();
+    first.setUTCMonth(first.getUTCMonth() - [0, 0, 1, 3, 12][index], 1);
+    const last = new Date(
+      Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    first.setUTCDate(Math.min(day, last) + 1);
+  }
+  return { label: periods[index], start: isoDay(first), end };
+}
+function PeriodPicker({
+  value,
+  change,
+}: {
+  value: Period;
+  change: (p: Period) => void;
+}) {
+  const [start, from] = useState(value.start);
+  const [end, to] = useState(value.end);
+  const custom = "Произвольный период";
+  const range = value.start
+    ? displayDay(value.start) + " – " + displayDay(value.end)
+    : "";
+  const reversed = !!start && !!end && start > end;
+  return (
+    <Menu
+      label={"Период · " + (range || value.label)}
+      icon={
+        <>
+          <CalendarDays />
+          {value.label === custom ? (
+            <><span className="rangeCaption">{range}</span><span className="compactRange">Диапазон</span></>
+          ) : value.label}
+          <ChevronDown />
+        </>
+      }
+    >
+      {(close) => (
+        <div className="periodOptions">
+          <div className="sortOptions">
+            {periods.map((label, i) => (
+              <button
+                key={label}
+                aria-pressed={value.label === label}
+                onClick={() => {
+                  const next = preset(i);
+                  from(next.start);
+                  to(next.end);
+                  change(next);
+                  close();
+                }}
+              >
+                {label}
+                {value.label === label && <Check />}
+              </button>
+            ))}
+          </div>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!start || !end || reversed) return;
+              change({ label: custom, start, end });
+              close();
+            }}
+          >
+            <div className="row">
+              {custom}
+              {value.label === custom && <Check />}
+            </div>
+            <div className="periodDates">
+              <label>
+                С
+                <input
+                  type="date"
+                  required
+                  min="0001-01-01"
+                  max={todayMoscow()}
+                  value={start}
+                  onChange={(e) => from(e.target.value)}
+                />
+              </label>
+              <label>
+                По
+                <input
+                  type="date"
+                  required
+                  min="0001-01-01"
+                  max={todayMoscow()}
+                  value={end}
+                  onChange={(e) => to(e.target.value)}
+                />
+              </label>
+            </div>
+            {reversed && <p>Начало периода должно быть не позже окончания.</p>}
+            <button className="primary" disabled={!start || !end || reversed}>
+              Применить
+            </button>
+          </form>
+        </div>
+      )}
+    </Menu>
+  );
+}
+
 function SortMenu({
   mode,
   change,
@@ -678,6 +801,7 @@ function App() {
     [form, F] = useState<any>({}),
     [tab, T] = useState(0),
     [reports, R] = useState<Reports>(),
+    [period, setPeriod] = useState(() => preset(0)),
     [drag, D] = useState(-1);
   useEffect(() => {
     if (modal !== "settings") unlock(false);
@@ -728,7 +852,7 @@ function App() {
     page === 1
       ? JSON.stringify(directory)
       : page === 2
-        ? "analytics"
+        ? "reports" + (period.start ? "?start=" + period.start + "&end=" + period.end : "")
         : JSON.stringify(query);
   const latest = useRef(queryKey);
   latest.current = queryKey;
@@ -739,7 +863,7 @@ function App() {
     inflight.current.clear();
     mark([]);
     if (page === 2) {
-      const result = await api("reports");
+      const result = await api(queryKey);
       if (request === generation.current && latest.current === queryKey) R(result);
       return;
     }
@@ -1013,7 +1137,7 @@ function App() {
   function reportOrder(row: Waiting) {
     run(async () => {
       const profile: Data = await api("data?client=" + row.client);
-      if (latest.current !== "analytics") return;
+      if (latest.current !== queryKey) return;
       const item = profile.orders.find(o => o.id === row.id && !o.deleted_at);
       const owner = profile.clients[0];
       if (!item || !owner) {
@@ -1304,9 +1428,22 @@ function App() {
             {["Заказы", "Клиенты", "Аналитика"][page]}{" "}
             {page !== 2 && <small>{total}</small>}
           </h1>
-          {page === 2 && <div className="reportTools">За всё время
-            <button className="border" disabled={busy} onClick={() => run(load)}>
-              <RotateCcw/> Обновить
+          {page === 2 && <div className="reportTools">
+            {period.start && period.label !== "Произвольный период" &&
+              <span className="rangeCaption">{displayDay(period.start)} – {displayDay(period.end)}</span>}
+            <PeriodPicker value={period} change={next => {
+              if (next.start !== period.start || next.end !== period.end) R(undefined);
+              setPeriod(next);
+            }}/>
+            <button className="border reportRefresh" aria-label="Обновить" disabled={busy} onClick={() => {
+              const index = periods.indexOf(period.label);
+              const next = index > 0 ? preset(index) : period;
+              if (next.end !== period.end) {
+                R(undefined);
+                setPeriod(next);
+              } else run(load);
+            }}>
+              <RotateCcw/> <span>Обновить</span>
             </button>
           </div>}
           {!page && (
@@ -1745,7 +1882,7 @@ function App() {
           </div>
         ) : (
           <div className="scroll reportScroll">
-            {reports ? <Analytics reports={reports} openOrder={reportOrder} />
+            {reports ? <Analytics reports={reports} openOrder={reportOrder} start={period.start} end={period.end} />
               : !err && <p>Загрузка отчётов…</p>}
           </div>
         )}

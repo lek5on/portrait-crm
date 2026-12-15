@@ -3,6 +3,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, ConfigDict
 from decimal import Decimal
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 from database import db, migrate, Path, os
 import httpx, re, psycopg
@@ -116,8 +117,23 @@ def data(client: int | None = None):
 
 
 @app.get("/api/reports")
-def reports():
+def reports(start: date | None = None, end: date | None = None):
+    if (start is None) != (end is None) or (start and start > end):
+        raise HTTPException(422, "Проверьте начало и конец периода.")
+    if end == date.max:
+        raise HTTPException(422, "Выберите более раннюю дату окончания.")
     with db() as c:
+        c.execute("set transaction isolation level repeatable read, read only")
+        if start and end:
+            # Convert inclusive Moscow dates into a half-open timestamp range.
+            zone = timezone(timedelta(hours=3))
+            first = datetime.combine(start, time.min, zone)
+            after = datetime.combine(end + timedelta(days=1), time.min, zone)
+            c.execute(
+                """select set_config('crm.period', tstzrange(%s, %s, '[)')::text, true),
+                          set_config('crm.bucket', %s, true)""",
+                (first, after, "day" if (end - start).days < 32 else "month"),
+            )
         return [
             c.execute(q).fetchall()
             for q in Path("analytics.sql").read_text().split(";")
