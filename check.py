@@ -117,6 +117,96 @@ def test():
             and [r["id"] for r in stale] == [oid + 2]
         )
         assert t.get("/api/reports").json()[0][0]["revenue"] == 125.75
+        with patch.dict(os.environ, OPENAI_API_KEY=""):
+            post(src, 503, "analyze")
+            assert not t.get("/api/data").json()["configured"]
+        post(dict(channel="Сайт", name="Пустой", status=1, items=[]), 409)
+        post(dict(channel="Сайт", name="Пустой", status=99999), 409)
+        post(
+            dict(
+                channel="Сайт",
+                name="Пустой",
+                status=1,
+                items=[dict(price=-1, size=None, people=None)],
+            ),
+            422,
+        )
+        post(
+            dict(
+                channel="Сайт",
+                name="Пустой",
+                status=1,
+                items=[dict(price=5, size=None, people=0)],
+            ),
+            422,
+        )
+
+        def stage(name, **kwargs):
+            return dict(name=name, color="#439875", position=2, **kwargs)
+
+        sid = post(stage("Проверка"), path="stage")
+        post(stage("проверка"), 409, "stage")
+        post(dict(stage("Недопустимый"), color="red"), 422, "stage")
+        post(stage("Контроль", id=sid), path="stage")
+        assert m.data()["stages"][2]["name"] == "Контроль"
+        a = dict(
+            name="Клиент",
+            channel="Сайт",
+            items=[dict(price=750, size=None, people=None)],
+            status=1,
+        )
+        ids = [post(a), post(a)]
+        for i in ids:
+            row = next(o for o in m.data()["orders"] if o["id"] == i)
+            post(dict(a, id=i, client=row["client"], version=1, status=sid))
+        post(dict(id=sid, count=1, target=4), 409, "remove-stage")
+        post(dict(id=sid, count=2, target=sid), 409, "remove-stage")
+        post(dict(id=sid, count=2, target=4), path="remove-stage")
+        assert all(
+            o["paid"] == 750 and o["history"][-1]["prev"] == sid and o["version"] == 3
+            for o in m.data()["orders"]
+            if o["id"] in ids
+        )
+        post(dict(a, id=ids[0], version=3, status=sid), 409)
+        post(dict(id=ids[0], version=2), 409, "trash")
+        post(dict(id=ids[0], version=3), path="trash")
+        post(dict(a, id=ids[0], version=4), 409)
+        post(dict(id=ids[0], version=4, restore=True), path="trash")
+        post(dict(id=0, count=1, target=1), 409, "remove-stage")
+        post(dict(id=0, count=1, trash=True), path="remove-stage")
+        post(dict(id=1, count=1, trash=True), 409, "remove-stage")
+        post(dict(id=oid + 1, version=2, restore=True), 409, "trash")
+        post(stage("Черновик", id=0), path="stage")
+        post(dict(id=oid + 1, version=2, restore=True), path="trash")
+        post(dict(channel="Сайт", body="Общий вопрос", client=1), path="message")
+        assert len(m.data()["messages"]) == 2
+        post(
+            dict(channel="VK", name="Новое имя", client=1, identifier="001"),
+            path="client",
+        )
+        assert any(c["name"] == "Новое имя" for c in m.data()["clients"])
+        assert float(m.reports()[0][0]["revenue"]) == 1625.75
+        for current in range(9):
+            payload = dict(
+                name="Отмена",
+                channel="VK",
+                status=0 if current == 0 else 1,
+                items=[] if current == 0 else a["items"],
+            )
+            created = post(payload)
+            row = next(o for o in m.data()["orders"] if o["id"] == created)
+            payload.update(id=created, client=row["client"], version=1)
+            if current > 1:
+                post(dict(payload, status=current))
+                payload["version"] += 1
+            post(dict(payload, status=8))
+            row = next(o for o in m.data()["orders"] if o["id"] == created)
+            assert row["status"] == row["history"][-1]["stage"] == 8
+            if current != 8:
+                assert row["history"][-1]["prev"] == current
+        print(
+            "OK: stage edits, duplicate, move, archive, rollback, restore, version, client and transcript"
+        )
         print(
             "OK: 6 fixtures, invalid responses, transitions, matching, five SQL reports"
         )

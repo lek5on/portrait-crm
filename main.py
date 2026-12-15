@@ -7,7 +7,10 @@ from typing import Literal
 from database import db, migrate, Path, os
 import httpx, re, psycopg
 
+from workflow import router, available, lock
+
 app = FastAPI()
+app.include_router(router)
 Channel = Literal["Telegram", "WhatsApp", "Сайт", "VK"]
 
 
@@ -51,7 +54,7 @@ class Customer(Model):
 class Order(Customer):
     id: int | None = None
     version: int = 0
-    status: int = Field(ge=0, le=8)
+    status: int = Field(ge=0)
     deadline: str | None = None
     budget: str | None = None
     notes: str | None = None
@@ -85,6 +88,7 @@ async def database_error(request, exc):
 def data():
     with db() as c:
         return dict(
+            stages=c.execute("select * from stages order by position,id").fetchall(),
             configured=bool(os.getenv("OPENAI_API_KEY")),
             clients=c.execute(
                 "select *,coalesce((select json_agg(i) from identities i where client=clients.id),'[]') identities from clients order by name"
@@ -189,8 +193,13 @@ def message(x: Message):
 @app.post("/api/order")
 def save(x: Order):
     with db() as c:
+        lock(c)
+        available(c, x.status)
         old = (
-            c.execute("select * from orders where id=%s for update", (x.id,)).fetchone()
+            c.execute(
+                "select * from orders where id=%s and deleted_at is null for update",
+                (x.id,),
+            ).fetchone()
             if x.id
             else None
         )
