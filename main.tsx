@@ -264,7 +264,12 @@ function App() {
   function save(f: any, kind = "order") {
     run(async () => {
       const { history, total, analysis, paid, ...payload } = f;
-      if(payload.items) payload.items=payload.items.map(({size,people,price}:Item)=>({size,people,price}));
+      if (payload.items)
+        payload.items = payload.items.map(({ size, people, price }: Item) => ({
+          size,
+          people,
+          price,
+        }));
       try {
         const id = await api(kind, payload);
         show("");
@@ -484,7 +489,11 @@ function App() {
                               ((board.current.firstElementChild?.clientWidth ||
                                 300) +
                                 16),
-                            behavior: "smooth",
+                            behavior: matchMedia(
+                              "(prefers-reduced-motion: reduce)",
+                            ).matches
+                              ? "instant"
+                              : "smooth",
                           })
                         }
                       >
@@ -539,7 +548,13 @@ function App() {
                         <td>{stages[o.status]}</td>
                         <td>{summary(o)}</td>
                         <td>{o.deadline}</td>
-                        <td>{money(o.total)}</td>
+                        <td>
+                          {money(
+                            o.items.some((i) => i.price == null)
+                              ? null
+                              : o.total,
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -591,7 +606,13 @@ function App() {
                                 <CalendarDays />
                                 {o.deadline || "Без срока"}
                               </span>
-                              <strong>{money(o.total)}</strong>
+                              <strong>
+                                {money(
+                                  o.items.some((i) => i.price == null)
+                                    ? null
+                                    : o.total,
+                                )}
+                              </strong>
                             </div>
                           </button>
                         ))}
@@ -922,7 +943,8 @@ function App() {
                 <h3>
                   Итого{" "}
                   {money(
-                    form.items.length
+                    form.items.length &&
+                      form.items.every((i: Item) => i.price != null)
                       ? form.items.reduce(
                           (s: number, i: Item) =>
                             s + Math.round(Number(i.price) * 100),
