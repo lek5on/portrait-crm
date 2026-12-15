@@ -1651,6 +1651,12 @@ function App() {
             ref={listRoot}
             onScroll={scrollRows}
           >
+            <div className="row directoryHead">
+              <span>Клиент</span>
+              <span>Каналы</span>
+              <span>Заказы</span>
+              <span>Контакт</span>
+            </div>
             {!visibleClients.length && !busy && (
               <p>
                 Клиентов не найдено.{" "}
@@ -1668,7 +1674,9 @@ function App() {
                 <span>
                   {[...new Set(c.identities.map((x) => x.channel))].join(", ")}
                 </span>
-                <span>Заказов: {c.order_count}</span>
+                <span aria-label={`Заказов: ${c.order_count}`}>
+                  <span className="countLabel">Заказов:</span> {c.order_count}
+                </span>
                 <span>
                   {c.contact || c.identities[0]?.value} <ChevronRight />
                 </span>

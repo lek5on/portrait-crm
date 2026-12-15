@@ -70,8 +70,19 @@ with sync_playwright() as p:
         expect(t.locator("tbody tr")).to_have_count(min(count,loaded+30),timeout=15000)
     t.get_by_role("button",name="Клиенты",exact=True).click()
     expect(t.locator(".directory .entry")).to_have_count(30)
+    heading = t.locator(".directoryHead")
+    expect(heading.locator("span")).to_have_text(["Клиент", "Каналы", "Заказы", "Контакт"])
+    for width in (390, 320, 1360):
+        t.set_viewport_size({"width": width, "height": 820})
+        labels = heading.locator("span:visible")
+        indices = [1, 4] if width < 720 else [1, 2, 3, 4]
+        expect(labels).to_have_count(len(indices))
+        for i, index in enumerate(indices):
+            cell = t.locator(f".directory .entry > :nth-child({index})").first
+            assert abs(labels.nth(i).bounding_box()["x"] - cell.bounding_box()["x"]) < 1
     t.locator(".directory").evaluate("el=>el.scrollTop=el.scrollHeight")
     expect(t.locator(".directory .entry")).to_have_count(60,timeout=15000)
+    assert abs(heading.bounding_box()["y"] - t.locator(".directory").bounding_box()["y"]) < 1
     t.get_by_label("Поиск",exact=True).fill("соколова")
     expect(t.locator(".directory .entry").first).to_contain_text("Соколова")
     assert not failures, failures
