@@ -211,6 +211,51 @@ def test():
             "OK: 6 fixtures, invalid responses, transitions, matching, five SQL reports"
         )
 
+        def listing(**args):
+            return post(args, path="data")
+
+        for i in range(26):
+            post(
+                dict(
+                    name="Тест " + str(i),
+                    channel="VK",
+                    status=1,
+                    deadline="15.12.2026",
+                    items=[dict(price=i, people=None, size=None)],
+                )
+            )
+        first = listing(channel="VK", stage="Новая заявка")
+        rows = [o for o in first["orders"] if not o["deleted_at"]]
+        assert len(rows) == 12 and first["counts"]["1"] == 26
+        assert not {o["id"] for o in rows} & {
+            o["id"] for o in listing(column=1, offset=12, channel="VK")["orders"]
+        }
+        old = rows[5]
+        post(
+            dict(id=old["id"], version=old["version"], status=1, before=rows[0]["id"]),
+            path="move",
+        )
+        for mode in ["low", "high", "name", "reverse", "old", "new", "deadline"]:
+            result = listing(column=1, sorts={"1": mode}, channel="VK")["orders"]
+            if mode == "low":
+                assert float(result[0]["total"]) == 0
+            if mode == "high":
+                assert float(result[0]["total"]) == 25
+        assert listing(column=1, channel="VK")["orders"][0]["id"] == old["id"]
+        assert listing(column=1, channel="VK", search="тест 25")["counts"]["1"] == 1
+        assert (
+            len(listing(column=1, channel="VK", table=True, sort="low")["orders"]) == 26
+        )
+        assert len(t.get("/api/order/" + str(old["id"])).json()["history"]) == 1
+        post(dict(id=old["id"], version=old["version"] + 1, status=4), path="move")
+        post(dict(id=old["client"]), path="client-trash")
+        assert next(c for c in m.data()["clients"] if c["id"] == old["client"])[
+            "deleted_at"
+        ]
+        post(dict(id=old["client"], restore=True), path="client-trash")
+        assert next(o for o in m.data()["orders"] if o["id"] == old["id"])["paid"] == 20
+        print("OK: pages, manual order, sorting, client recovery and drag payment")
+
 
 if __name__ == "__main__":
     schema = "check_" + uuid.uuid4().hex

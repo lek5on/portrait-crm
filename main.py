@@ -7,10 +7,12 @@ from typing import Literal
 from database import db, migrate, Path, os
 import httpx, re, psycopg
 
+import board
 from workflow import router, available, lock
 
 app = FastAPI()
 app.include_router(router)
+app.include_router(board.router)
 Channel = Literal["Telegram", "WhatsApp", "Сайт", "VK"]
 
 
@@ -52,6 +54,8 @@ class Customer(Model):
 
 
 class Order(Customer):
+    before: int | None = None
+    after: int | None = None
     id: int | None = None
     version: int = 0
     status: int = Field(ge=0)
@@ -85,7 +89,7 @@ async def database_error(request, exc):
 
 
 @app.get("/api/data")
-def data():
+def data(client: int | None = None):
     with db() as c:
         return dict(
             stages=c.execute("select * from stages order by position,id").fetchall(),
@@ -96,9 +100,13 @@ def data():
             orders=c.execute(
                 """select *,coalesce((select json_agg(i order by i.id) from items i where parent=o.id),'[]') items,
  (select json_agg(h order by at,h.id) from history h where parent=o.id) history,
- (select sum(price) from items where parent=o.id) total from orders o order by id desc"""
+ (select sum(price) from items where parent=o.id) total from orders o where (%s::int is null or client=%s) order by id desc""",
+                (client, client),
             ).fetchall(),
-            messages=c.execute("select * from messages order by at desc").fetchall(),
+            messages=c.execute(
+                "select * from messages where (%s::int is null or client=%s) order by at desc",
+                (client, client),
+            ).fetchall(),
         )
 
 
@@ -148,6 +156,16 @@ def customer(c, x):
     }
     matches = {a["client"] for a in owners.values() if a}
     if matches and x.client not in matches:
+        archived = c.execute(
+            "select id from clients where id=any(%s) and deleted_at is not null",
+            (list(matches),),
+        ).fetchall()
+        if archived:
+            raise HTTPException(
+                409,
+                "Этот контакт найден в разделе «Удалённые клиенты». Восстановите карточку №"
+                + str(archived[0]["id"]),
+            )
         raise HTTPException(
             409,
             "Выберите существующего клиента по идентификатору: "
@@ -193,7 +211,7 @@ def message(x: Message):
 @app.post("/api/order")
 def save(x: Order):
     with db() as c:
-        lock(c)
+        lock(c, True)
         available(c, x.status)
         old = (
             c.execute(
@@ -244,6 +262,8 @@ def save(x: Order):
                 (oid, i.size, i.people, i.price),
             )
         if prev != x.status:
+            if old:
+                board.place(c, oid, x.status, x.before, x.after)
             c.execute(
                 "insert into history(parent,prev,stage) values(%s,%s,%s)",
                 (oid, prev, x.status),
