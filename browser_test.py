@@ -307,6 +307,65 @@ def channel_scenario(port, provider):
         browser.close()
 
 
+def inquiry_scenario(port, provider):
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport={"width": 390, "height": 840})
+        page.set_default_timeout(10000)
+        page.goto(f"http://127.0.0.1:{port}/")
+        dialog = page.locator("dialog")
+
+        def click(label):
+            page.get_by_role("button", name=label, exact=True).click()
+
+        def question(body, topic):
+            provider.return_value = json.dumps(dict(
+                intent="Общий вопрос", topic=topic, notes=body, name=None,
+                contact=None, budget=None, deadline=None, existing=None,
+                items=[], missing=[], questions=[body],
+            ))
+            click("Разбор ИИ")
+            dialog.get_by_label("Канал", exact=True).select_option("VK")
+            dialog.locator("textarea").fill(body)
+            click("Разобрать")
+            expect(dialog.get_by_text("Общий вопрос", exact=True)).to_be_visible()
+            expect(dialog.locator(".item")).to_have_count(0)
+            expect(dialog.locator("h2")).to_have_text("Разбор обращения")
+
+        question(cases[3][1], "Стоимость")
+        expect(dialog.locator("ul")).to_contain_text("размер")
+        expect(dialog.get_by_role("button", name="Создать клиента и сохранить переписку")).to_be_disabled()
+        dialog.get_by_label("Имя", exact=True).fill("Дарина")
+        click("Оформить заявку")
+        expect(dialog.get_by_role("button", name="Создать черновик")).to_be_visible()
+        click("Только переписка")
+        expect(dialog.get_by_label("Имя", exact=True)).to_have_value("Дарина")
+        assert not m.data()["clients"]
+        click("Создать клиента и сохранить переписку")
+        expect(dialog).to_be_hidden()
+        state = m.data()
+        assert len(state["clients"]) == len(state["messages"]) == 1 and not state["orders"]
+        assert state["messages"][0]["body"] == cases[3][1]
+
+        for draft in (False, True):
+            question("Отправляете в другой город?", "Доставка")
+            expect(dialog.locator("ul")).not_to_contain_text("размер")
+            click("Найти клиента")
+            dialog.get_by_role("option").first.click()
+            if draft:
+                click("Оформить заявку")
+                click("Создать черновик")
+            else:
+                click("Сохранить переписку")
+            expect(dialog).to_be_hidden()
+            state = m.data()
+            assert len(state["clients"]) == 1 and len(state["orders"]) == int(draft)
+        assert state["orders"][0]["status"] == 0
+        assert len(state["messages"]) == 3
+        print("OK: new client, existing client, no auto-order, explicit draft, two inquiry topics")
+        browser.close()
+
+
 def empty_bin_scenario(port):
     """Run only on this script's disposable schema."""
     with sync_playwright() as p:
@@ -396,7 +455,9 @@ if __name__ == "__main__":
             try:
                 while not server.started and worker.is_alive():
                     time.sleep(0.1)
-                if "--channels" in sys.argv:
+                if "--inquiries" in sys.argv:
+                    inquiry_scenario(port, provider)
+                elif "--channels" in sys.argv:
                     provider.return_value = json.dumps(dict(
                         fixture, name=None, contact=None, deadline=None,
                         notes="Семейный портрет с собакой", budget="до 25к",

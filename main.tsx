@@ -1106,7 +1106,7 @@ function App() {
     }
     if (m === "order") {
       setSearching(
-        !!f.analysis && f.analysis.intent !== "Новая заявка" && !f.client,
+        f.analysis?.intent === "По заказу" && !f.client,
       );
       selectExisting(f.client ? byId.get(f.client) : undefined);
       draftContact.current = f.client
@@ -1183,6 +1183,8 @@ function App() {
         analysis,
         paid,
         deleted_at,
+        cleared_at,
+        asDraft,
         manual_rank,
         ...payload
       } = f;
@@ -1195,7 +1197,8 @@ function App() {
       try {
         const id = await api(kind, payload);
         show("");
-        tell(kind === "order" ? "Заказ №" + id + " сохранён" : "Сохранено");
+        tell(kind === "order" ? "Заказ №" + id + " сохранён" :
+          kind === "message" ? "Переписка сохранена у клиента №" + id : "Сохранено");
         await load();
       } catch (e) {
         await load();
@@ -1285,13 +1288,16 @@ function App() {
       />
     </label>
   );
-  const onlyMessage =
-    !!form.analysis && form.analysis.intent !== "Новая заявка";
+  const inquiry = form.analysis?.intent === "Общий вопрос";
+  const existingOrder = form.analysis?.intent === "По заказу";
+  const onlyMessage = existingOrder || (inquiry && !form.asDraft);
+  const hasClientData = [form.name, form.contact, form.identifier, form.username]
+    .some(value => value?.trim());
   const selectClient = (
     <div className="clientChoice">
       <div className="row">
         <h3>Клиент</h3>
-        {!onlyMessage && (
+        {!existingOrder && (
           <div className="switch">
             <button
               aria-pressed={!searching && !form.client}
@@ -1952,7 +1958,7 @@ function App() {
                 : modal === "client"
                   ? "Клиент"
                   : modal === "order"
-                    ? form.id ? "Заказ №" + form.id : "Новый заказ"
+                    ? result ? "Разбор обращения" : form.id ? "Заказ №" + form.id : "Новый заказ"
                     : null)}
           </h2>
           {modal === "settings" && (
@@ -2278,21 +2284,25 @@ function App() {
                 run(async () => {
                   const sourceText = { channel: form.channel, body: form.body };
                   const a = await api("analyze", sourceText);
-                  const c = a.existing
+                  const c = a.intent === "По заказу" && a.existing
                     ? (await api("order/" + a.existing))?.client
                     : null;
+                  const owner: Client | undefined = c
+                    ? byId.get(c) ?? (await api("data?client=" + c)).clients[0]
+                    : undefined;
                   open("order", {
                     ...fields(),
                     ...sourceText,
                     analysis: a,
-                    name: a.name || "",
-                    contact: a.contact || "",
+                    name: owner?.name || a.name || "",
+                    contact: owner?.contact || a.contact || "",
                     items: a.items,
                     notes: a.notes,
                     budget: a.budget,
                     deadline: a.deadline,
-                    client: c || null,
+                    client: owner?.deleted_at ? null : c || null,
                   });
+                  if (owner && !owner.deleted_at) selectExisting(owner);
                 })
               }
             >
@@ -2502,24 +2512,50 @@ function App() {
                 </div>
               </>
             )}
-            {result && result.intent !== "Новая заявка" ? (
+            {inquiry && (
+              <div className="inquiryMode">
+                <div className="switch" role="group" aria-label="Действие с обращением">
+                  <button aria-pressed={!form.asDraft} onClick={() => update({ asDraft: false })}>
+                    Только переписка
+                  </button>
+                  <button aria-pressed={!!form.asDraft} onClick={() => update({ asDraft: true })}>
+                    Оформить заявку
+                  </button>
+                </div>
+                <p>{form.asDraft
+                  ? "Проверьте данные и добавьте изделия, если они уже известны."
+                  : "Сообщение сохранится в карточке клиента без создания заказа."}</p>
+              </div>
+            )}
+            {onlyMessage ? (
               <>
                 {selectClient}
+                {!searching && !form.client && inquiry && (
+                  <>
+                    {contacts}
+                    {!hasClientData && <p>Укажите имя, контакт или идентификатор клиента.</p>}
+                  </>
+                )}
                 <button
                   className="primary"
-                  disabled={searching || !form.client || busy}
+                  disabled={searching || busy || (!form.client && (!inquiry || !hasClientData))}
                   onClick={() =>
-                    save(
-                      {
-                        channel: form.channel,
-                        body: form.body,
-                        client: form.client,
-                      },
-                      "message",
-                    )
+                    save({
+                      channel: form.channel,
+                      body: form.body,
+                      ...(form.client
+                        ? { client: form.client }
+                        : { new_client: {
+                            channel: form.channel,
+                            name: form.name || "",
+                            contact: form.contact || "",
+                            identifier: form.identifier || "",
+                            username: form.username || "",
+                          } }),
+                    }, "message")
                   }
                 >
-                  Сохранить переписку
+                  {form.client || existingOrder ? "Сохранить переписку" : "Создать клиента и сохранить переписку"}
                 </button>
               </>
             ) : (

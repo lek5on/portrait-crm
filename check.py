@@ -77,6 +77,13 @@ def test():
                     assert "контакт для связи" in reviewed["missing"]
                     assert any("фотографии" in q for q in reviewed["questions"])
                     assert "Успеете до 9 мая?" not in reviewed["questions"]
+        # Different topic and vocabulary, with the buyer's question reordered.
+        with patch.object(m, "provider", return_value=json.dumps(dict(
+            a, intent="Общий вопрос", topic="Доставка", items=[], missing=[],
+            questions=["Курьером отправляете?", "В какой город нужна доставка?"],
+        ))):
+            inquiry = post(dict(channel="Сайт",body="Отправляете курьером?"), path="analyze")
+            assert inquiry["questions"] == ["В какой город нужна доставка?"]
         for bad in ["{", '{"status":4}', m.httpx.TimeoutException("timeout")]:
             with patch.object(m, "provider", side_effect=[bad]):
                 post(src, 502, "analyze")
