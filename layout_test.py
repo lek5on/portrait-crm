@@ -24,6 +24,22 @@ with sync_playwright() as p:
         board = t.locator(".board")
         assert t.locator("body").evaluate("(e)=>e.scrollWidth") <= width
         assert board.bounding_box()["height"] > 450
+        stacks = board.locator(".stack")
+        first, second = stacks.nth(0), stacks.nth(1)
+        header_y = board.locator("h3").first.bounding_box()["y"]
+        first.hover()
+        t.mouse.wheel(0, 320)
+        t.wait_for_function("document.querySelector('.stack').scrollTop > 0", timeout=5000)
+        assert second.evaluate("e => e.scrollTop") == 0
+        assert board.evaluate("e => e.scrollTop") == 0
+        assert board.locator("h3").first.bounding_box()["y"] == header_y
+        if width == 1360:
+            previous = first.evaluate("e => e.scrollTop")
+            second.hover()
+            t.mouse.wheel(0, 240)
+            t.wait_for_function("document.querySelectorAll('.stack')[1].scrollTop > 0", timeout=5000)
+            assert first.evaluate("e => e.scrollTop") == previous
+        stacks.evaluate_all("els => els.forEach(el => el.scrollTop = 0)")
         if "--capture" in sys.argv and name in ("light", "dark", "mobile"):
             t.screenshot(path="previews/" + name + ".png")
     t.set_viewport_size({"width": 1360, "height": 820})
@@ -35,5 +51,5 @@ with sync_playwright() as p:
     t.get_by_text("Таблица", exact=True).click()
     expect(t.locator("tbody tr")).to_have_count(count)
     assert not failures, failures
-    print("OK: both themes, five layouts, table matches board", count)
+    print("OK: independent column scrolling, both themes, five layouts, table matches board", count)
     browser.close()

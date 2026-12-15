@@ -561,7 +561,7 @@ aside {
     scroll-behavior: auto !important;
   }
 }
-/* One continuous board, with a single scrolling surface. */
+/* The board scrolls horizontally, each card list vertically. */
 header {
   height: 60px;
   padding-inline: 2vw;
@@ -672,7 +672,12 @@ article h3 {
 }
 .stack {
   padding: 10px;
-  overflow: visible;
+  min-height: 0;
+  flex: 1;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  align-content: start;
 }
 .card {
   padding: 13px 14px;
@@ -864,7 +869,10 @@ dialog > div:first-child {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: max(280px, 25%);
-  grid-template-rows: minmax(100%, max-content);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 .board:has(article:only-child) {
   grid-auto-columns: 100%;
