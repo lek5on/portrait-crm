@@ -29,6 +29,22 @@ def migrate(c):
         seed(c)
 
 
+DEMO_ORDERS = 200
+DEMO_CLIENTS = 152
+
+
+def demo_event_time(stage, sent, index):
+    """Build the production timeline backwards from shipment."""
+    # Recent orders include faster turnaround than the older batches.
+    days = (2, 1, 4, 3, 5, 2, 4, 3)[index] if index < 8 else 2 + (index * 5) % 8
+    paid = sent - timedelta(days=days)
+    if stage <= 4:
+        return paid - timedelta(days=4 - stage)
+    if stage == 5:
+        return paid + timedelta(hours=8)
+    return sent + timedelta(days=stage - 6)
+
+
 def seed(c):
     r = random.Random(44)
     now = c.execute("select now() as t").fetchone()["t"]
@@ -39,14 +55,15 @@ def seed(c):
     ]
     r.shuffle(pool)
     ids = []
-    for n in pool[:380]:
+    for n in pool[:DEMO_CLIENTS]:
         ids.append(
             c.execute(
                 "insert into clients(name) values(%s) returning id", (n,)
             ).fetchone()["id"]
         )
-    for i in range(500):
-        client = ids[i % 380]
+    shipment = sum(i % 9 in (6, 7) for i in range(DEMO_ORDERS))
+    for i in range(DEMO_ORDERS):
+        client = ids[i % len(ids)]
         ch = r.choice(channels)
         kind, value = (
             ("phone", "+7000" + str(client).zfill(7))
@@ -59,7 +76,7 @@ def seed(c):
         )
         stage = i % 9
         end = r.randrange(0, 5) if stage == 8 else stage
-        age = int((499 - i) * 0.32) + r.randint(0, 4)
+        age = int((DEMO_ORDERS - 1 - i) * 0.8) + r.randint(0, 4)
         t = now - timedelta(days=age, minutes=r.randrange(600))
         route = list(range(1, end + 1)) or [0]
         if stage == 8:
@@ -99,6 +116,11 @@ def seed(c):
                 "insert into items(parent,size,people,price) values(%s,%s,%s,%s)",
                 (oid, *x),
             )
+        if end in (6, 7):
+            shipment -= 1
+            sent = t - timedelta(days=end - 6)
+            if shipment < 2:
+                sent = now - timedelta(days=1 + shipment * 2)
         for j, s in enumerate(route):
             c.execute(
                 "insert into history(parent,prev,stage,at) values(%s,%s,%s,%s)",
@@ -106,6 +128,8 @@ def seed(c):
                     oid,
                     route[j - 1] if j else None,
                     s,
-                    t - timedelta(days=len(route) - 1 - j),
+                    demo_event_time(s, sent, shipment)
+                    if end in (6, 7)
+                    else t - timedelta(days=len(route) - 1 - j),
                 ),
             )

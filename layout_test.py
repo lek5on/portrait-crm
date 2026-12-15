@@ -48,19 +48,20 @@ with sync_playwright() as p:
             t.screenshot(path="previews/" + name + ".png")
     t.set_viewport_size({"width": 1360, "height": 820})
     expect(first.locator(".card")).to_have_count(12)
+    loaded_cards = min(24, int(board.locator("article").first.locator("h3 small").inner_text()))
     first.evaluate("el=>el.scrollTop=el.scrollHeight")
-    expect(first.locator(".card")).to_have_count(24, timeout=10000)
+    expect(first.locator(".card")).to_have_count(loaded_cards, timeout=10000)
     expect(second.locator(".card")).to_have_count(12)
     y = first.evaluate("e=>e.scrollTop")
     t.locator(".miniSort").nth(1).click()
     with t.expect_response("**/api/data"):
         t.get_by_role("button", name="Сначала старые", exact=True).click()
-    expect(first.locator(".card")).to_have_count(24)
+    expect(first.locator(".card")).to_have_count(loaded_cards)
     assert first.evaluate("e=>e.scrollTop") == y
     t.get_by_text("Фильтры", exact=True).click()
     t.get_by_label("Каналы", exact=True).select_option(label="Telegram")
     t.locator(".filterOptions .primary").click()
-    expect(t.locator("h1 small")).not_to_have_text("500")
+    expect(t.locator("h1 small")).not_to_have_text("200")
     count = int(t.locator("h1 small").inner_text())
     assert count > 0
     t.get_by_text("Таблица", exact=True).click()
