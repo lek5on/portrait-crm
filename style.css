@@ -882,3 +882,173 @@ dialog > div:first-child {
     grid-auto-columns: min(85vw, 330px);
   }
 }
+dialog.settingsDialog,
+dialog.stageEdit {
+  width: min(610px, 94vw);
+  padding: 28px 32px 22px;
+}
+dialog.settingsDialog[open] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+dialog.settingsDialog > div:first-child,
+dialog.stageEdit > div:first-child {
+  position: static;
+  padding: 0;
+  gap: 8px;
+}
+.settingsDialog h2,
+.stageEdit h2 {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+}
+.settingsDialog .addStage {
+  margin-left: 7px;
+  min-height: 31px;
+  border-radius: 20px;
+  padding: 0 12px 0 9px;
+  background: var(--fg);
+  color: var(--bg);
+  font-size: 13px;
+  gap: 4px;
+}
+.addStage svg {
+  width: 15px;
+}
+.settingsDialog .lockStage,
+.settingsDialog [aria-label="Закрыть"],
+.sortRow > button:not(.stageName) {
+  padding: 0;
+  width: 38px;
+  min-height: 38px;
+  flex: none;
+}
+.settingsDialog .lockStage {
+  margin-left: auto;
+  background: var(--well);
+}
+.settingsDialog .lockStage[aria-pressed="true"] {
+  background: var(--fg);
+  color: var(--bg);
+  box-shadow: none;
+}
+.sortHint {
+  margin: 12px 0 20px;
+}
+.stageList {
+  position: relative;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--line);
+  margin: 0 -6px;
+  padding: 0 6px;
+}
+.sortRow {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.sortRow:last-child {
+  border-bottom: 0;
+}
+.sortRow.lifted {
+  z-index: 2;
+  box-shadow: 0 5px 16px #0002;
+  border-radius: 10px;
+  background: var(--card);
+  pointer-events: none;
+}
+.sortRow .grip:enabled {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.grip:disabled {
+  opacity: 0.34;
+}
+.grip svg {
+  width: 19px;
+  height: 19px;
+}
+.stageName {
+  flex: 1;
+  justify-content: flex-start;
+  gap: 13px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  padding: 8px 10px;
+  font-size: 15px;
+}
+.stageName svg,
+.sortRow > button:last-child {
+  color: var(--sub);
+}
+.stageName svg {
+  width: 15px;
+  margin-left: auto;
+}
+.archive {
+  padding: 16px 0 4px;
+  border-top: 1px solid var(--line);
+  max-height: 24dvh;
+  overflow: auto;
+}
+.archive summary {
+  cursor: pointer;
+  color: var(--sub);
+}
+.archive button {
+  margin-top: 8px;
+  width: 100%;
+}
+.stageEdit label {
+  margin: 22px 0 14px;
+  gap: 9px;
+}
+.stageEdit input {
+  min-height: 44px;
+}
+.stageEdit .swatches {
+  gap: 14px;
+}
+.stageEdit .primary {
+  min-height: 44px;
+  margin-top: 22px;
+}
+@media (max-width: 540px) {
+  dialog.settingsDialog,
+  dialog.stageEdit {
+    padding: 18px 15px 14px;
+  }
+  .settingsDialog h2,
+  .stageEdit h2 {
+    font-size: 20px;
+  }
+  .settingsDialog .addStage {
+    margin-left: 0;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  dialog.settingsDialog > div:first-child {
+    gap: 3px;
+  }
+  .sortRow {
+    gap: 2px;
+    padding: 9px 0;
+  }
+  .stageName {
+    padding-inline: 5px;
+    gap: 9px;
+    font-size: 14px;
+  }
+  .sortHint {
+    margin: 10px 0 14px;
+  }
+}

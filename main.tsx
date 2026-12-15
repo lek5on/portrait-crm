@@ -22,7 +22,16 @@ import {
   ChevronRight,
 } from "lucide-react";
 import "./style.css";
-import { SlidersHorizontal, Settings2, Pencil, RotateCcw } from "lucide-react";
+import {
+  GripVertical,
+  Pin,
+  Lock,
+  LockOpen,
+  SlidersHorizontal,
+  Settings2,
+  Pencil,
+  RotateCcw,
+} from "lucide-react";
 type Stage = {
   id: number;
   name: string;
@@ -146,7 +155,187 @@ function Select({
     </div>
   );
 }
+function StageRows({
+  stages,
+  unlocked,
+  busy,
+  edit,
+  remove,
+  reorder,
+}: {
+  stages: Stage[];
+  unlocked: boolean;
+  busy: boolean;
+  edit: (a: Stage) => void;
+  remove: (a: Stage) => void;
+  reorder: (a: Stage, index: number) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState<{
+    from: number;
+    to: number;
+    offset: number;
+    height: number;
+  } | null>(null);
+  const pointer = useRef<{
+    id: number;
+    from: number;
+    start: number;
+    y: number;
+    x: number;
+    scroll: number;
+  } | null>(null);
+  const first = stages[0]?.id === 0 ? 1 : 0;
+  function measure() {
+    const p = pointer.current,
+      root = list.current;
+    if (!p || !root) return;
+    const rows = Array.from(root.children) as HTMLElement[];
+    const row = rows[p.from],
+      box = root.getBoundingClientRect();
+    const last = rows[rows.length - 1];
+    const offset = Math.max(
+      rows[first].offsetTop - row.offsetTop,
+      Math.min(
+        last.offsetTop + last.offsetHeight - row.offsetTop - row.offsetHeight,
+        p.y - p.start + root.scrollTop - p.scroll,
+      ),
+    );
+    const center = row.offsetTop + row.offsetHeight / 2 + offset;
+    let to = first;
+    for (let i = first; i < rows.length; i++) {
+      if (
+        i !== p.from &&
+        center >
+          rows[i].offsetTop + rows[i].offsetHeight * (i < p.from ? 0.75 : 0.25)
+      )
+        to++;
+    }
+    if (
+      p.x < box.left ||
+      p.x > box.right ||
+      p.y < box.top - 10 ||
+      p.y > box.bottom + 10
+    )
+      to = p.from;
+    return { from: p.from, to, offset, height: row.offsetHeight };
+  }
+  const active = !!drag;
+  useEffect(() => {
+    if (!active) return;
+    let frame: number;
+    function tick() {
+      const root = list.current,
+        p = pointer.current;
+      if (!root || !p) return;
+      const box = root.getBoundingClientRect(),
+        before = root.scrollTop;
+      if (p.y < box.top + 30) root.scrollTop -= 8;
+      else if (p.y > box.bottom - 30) root.scrollTop += 8;
+      if (before !== root.scrollTop) setDrag(measure() ?? null);
+      frame = requestAnimationFrame(tick);
+    }
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [active]);
+  function cancel() {
+    pointer.current = null;
+    setDrag(null);
+  }
+  return (
+    <div ref={list} className="stageList">
+      {stages.map((a, i) => {
+        const shift = !drag
+          ? 0
+          : i === drag.from
+            ? drag.offset
+            : i > drag.from && i <= drag.to
+              ? -drag.height
+              : i < drag.from && i >= drag.to
+                ? drag.height
+                : 0;
+        const disabled = !unlocked || busy || a.id === 0;
+        return (
+          <div
+            key={a.id}
+            className={"sortRow" + (drag?.from === i ? " lifted" : "")}
+            style={{ transform: "translateY(" + shift + "px)" }}
+          >
+            <button
+              className="grip"
+              aria-label={"Переместить " + a.name}
+              title={
+                a.id === 0
+                  ? "Черновик закреплён первым"
+                  : unlocked
+                    ? "Перетащите или используйте стрелки ↑ ↓"
+                    : "Сначала откройте замок"
+              }
+              disabled={disabled}
+              onKeyDown={(e) => {
+                if (!["ArrowUp", "ArrowDown"].includes(e.key) || active) return;
+                e.preventDefault();
+                const to = i + (e.key === "ArrowUp" ? -1 : 1);
+                if (to >= first && to < stages.length) reorder(a, to);
+              }}
+              onPointerDown={(e) => {
+                if (
+                  disabled ||
+                  !e.isPrimary ||
+                  e.button !== 0 ||
+                  pointer.current
+                )
+                  return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                pointer.current = {
+                  id: e.pointerId,
+                  from: i,
+                  x: e.clientX,
+                  y: e.clientY,
+                  start: e.clientY,
+                  scroll: list.current!.scrollTop,
+                };
+                setDrag(measure() ?? null);
+              }}
+              onPointerMove={(e) => {
+                const p = pointer.current;
+                if (p?.id !== e.pointerId) return;
+                p.x = e.clientX;
+                p.y = e.clientY;
+                setDrag(measure() ?? null);
+              }}
+              onPointerUp={(e) => {
+                if (pointer.current?.id !== e.pointerId) return;
+                const d = measure();
+                cancel();
+                if (d && d.from !== d.to) reorder(a, d.to);
+              }}
+              onLostPointerCapture={cancel}
+              onPointerCancel={cancel}
+            >
+              {a.id === 0 ? <Pin /> : <GripVertical />}
+            </button>
+            <button className="stageName" onClick={() => edit(a)}>
+              <i className="dot" style={{ background: a.color }} />
+              {a.name}
+              <Pencil />
+            </button>
+            <button
+              aria-label={"Удалить статус " + a.name}
+              onClick={() => remove(a)}
+            >
+              <Trash2 />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function App() {
+  const [unlocked, unlock] = useState(false);
+
   const [dark, theme] = useState(localStorage.theme === "dark"),
     [page, go] = useState(0),
     [table, view] = useState(false),
@@ -162,6 +351,9 @@ function App() {
     [tab, T] = useState(0),
     [reports, R] = useState<any[][]>(),
     [drag, D] = useState(-1);
+  useEffect(() => {
+    if (modal !== "settings") unlock(false);
+  }, [modal]);
   const board = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
 
@@ -832,7 +1024,17 @@ function App() {
           </div>
         )}
       </section>
-      <dialog ref={dialog} onCancel={() => show("")}>
+      <dialog
+        className={
+          modal === "settings"
+            ? "settingsDialog"
+            : modal === "edit"
+              ? "stageEdit"
+              : ""
+        }
+        ref={dialog}
+        onCancel={() => show("")}
+      >
         <div className="row">
           <h2>
             {(
@@ -853,6 +1055,35 @@ function App() {
                     ? "Заказ №" + form.id
                     : "Новый заказ")}
           </h2>
+          {modal === "settings" && (
+            <>
+              <button
+                className="addStage"
+                aria-label="Добавить статус"
+                onClick={() => stageEdit()}
+              >
+                <Plus />
+                Добавить
+              </button>
+              <button
+                className="lockStage"
+                title={
+                  unlocked
+                    ? "Заблокировать порядок"
+                    : "Разрешить перетаскивание"
+                }
+                aria-label={
+                  unlocked
+                    ? "Заблокировать порядок"
+                    : "Разрешить перетаскивание"
+                }
+                aria-pressed={unlocked}
+                onClick={() => unlock(!unlocked)}
+              >
+                {unlocked ? <LockOpen /> : <Lock />}
+              </button>
+            </>
+          )}
           <button aria-label="Закрыть" onClick={() => show("")}>
             <X />
           </button>
@@ -918,41 +1149,55 @@ function App() {
         )}
         {modal === "settings" && (
           <>
-            <button className="primary" onClick={() => stageEdit()}>
-              <Plus />
-              Добавить статус
-            </button>
-            {[false, true].map((arch) => (
-              <React.Fragment key={String(arch)}>
-                {arch && all.some((a) => a.archived) && <h3>Архив статусов</h3>}
+            <p className="sortHint" aria-live="polite">
+              {unlocked
+                ? "Перетащите статус за точки слева. Порядок сохранится сразу."
+                : "Откройте замок, чтобы изменить порядок статусов."}
+            </p>
+            <StageRows
+              stages={active}
+              unlocked={unlocked}
+              busy={busy}
+              edit={stageEdit}
+              remove={(a) =>
+                open("remove", {
+                  ...a,
+                  count: orders.filter((o) => o.status === a.id).length,
+                  action: "",
+                })
+              }
+              reorder={(a, position) =>
+                run(async () => {
+                  await api("stage", {
+                    id: a.id,
+                    name: a.name,
+                    color: a.color,
+                    position,
+                  });
+                  await load();
+                })
+              }
+            />
+            {all.some((a) => a.archived) && (
+              <details className="archive">
+                <summary>
+                  Архив статусов ({all.filter((a) => a.archived).length})
+                </summary>
                 {all
-                  .filter((a) => a.archived === arch)
+                  .filter((a) => a.archived)
                   .map((a) => (
-                    <div className="row stageRow" key={a.id}>
-                      <button onClick={() => stageEdit(a)}>
-                        <i className="dot" style={{ background: a.color }} />
-                        {a.name}
-                        {arch ? <RotateCcw /> : <Pencil />}
-                      </button>
-                      {!arch && (
-                        <button
-                          aria-label={"Удалить статус " + a.name}
-                          onClick={() =>
-                            open("remove", {
-                              ...a,
-                              count: orders.filter((o) => o.status === a.id)
-                                .length,
-                              action: "",
-                            })
-                          }
-                        >
-                          <Trash2 />
-                        </button>
-                      )}
-                    </div>
+                    <button
+                      key={a.id}
+                      className="stageName"
+                      onClick={() => stageEdit(a)}
+                    >
+                      <i className="dot" style={{ background: a.color }} />
+                      {a.name}
+                      <RotateCcw />
+                    </button>
                   ))}
-              </React.Fragment>
-            ))}
+              </details>
+            )}
           </>
         )}
         {modal === "edit" && (
@@ -986,24 +1231,6 @@ function App() {
                 />
               ))}
             </div>
-            {form.id !== 0 && (
-              <label>
-                Позиция
-                <select
-                  value={form.position}
-                  onChange={(e) => update({ position: +e.target.value })}
-                >
-                  {[...active.filter((a) => a.id !== form.id), null].map(
-                    (a, i) =>
-                      a?.id === 0 ? null : (
-                        <option key={i} value={i}>
-                          {a ? "Перед «" + a.name + "»" : "В конце"}
-                        </option>
-                      ),
-                  )}
-                </select>
-              </label>
-            )}
             {form.id != null && form.id <= 8 && (
               <p>
                 Назначение этапа сохраняется ·{" "}

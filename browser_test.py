@@ -94,9 +94,39 @@ def scenario(port):
         click("Добавить статус")
         page.get_by_label("Название статуса").fill("Контроль")
         click("#328768")
-        page.locator("dialog select").select_option(label="Перед «Ждём фото»")
+        expect(page.locator("dialog select")).to_have_count(0)
         submit("Сохранить статус")
+        page.set_viewport_size(dict(width=1280, height=1000))
+        grip = page.get_by_role("button", name="Переместить Контроль", exact=True)
+        expect(grip).to_be_disabled()
+        click("Разрешить перетаскивание")
+        expect(page.get_by_label("Переместить Черновик")).to_be_disabled()
+
+        def move_to(n):
+            target = page.locator(".sortRow").nth(n).bounding_box()
+            grip.hover()
+            page.mouse.down()
+            page.mouse.move(
+                target["x"] + 24, target["y"] + target["height"] / 2, steps=10
+            )
+            with page.expect_response("**/api/data"):
+                page.mouse.up()
+            expect(page.locator(".stageName").nth(n)).to_have_text("Контроль")
+
+        move_to(2)
+        move_to(4)
+        for n in [3, 2]:
+            with page.expect_response("**/api/data"):
+                grip.press("ArrowUp")
+            expect(page.locator(".stageName").nth(n)).to_have_text("Контроль")
+        click("Заблокировать порядок")
+        expect(grip).to_be_disabled()
+        click("Разрешить перетаскивание")
         close()
+        click("Настроить статусы")
+        expect(grip).to_be_disabled()
+        close()
+        page.reload()
         expect(page.locator(".columnTitle").nth(2)).to_have_text("Контроль")
         expect(page.locator("article .dot").nth(2)).to_have_css(
             "background-color", "rgb(50, 135, 104)"
