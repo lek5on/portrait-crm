@@ -273,6 +273,8 @@ def test():
                 )["clientTotal"]
                 == 25
             )
+            amounts = listing(directory=True, client_sort=mode, search="Тест ")["clients"]
+            assert all(float(row["volume"]) == int(row["name"].split()[-1]) for row in amounts)
         assert len(t.get("/api/data?client=1").json()["clients"]) == 1
         print("OK: pages, manual order, sorting, client recovery and drag payment")
 

@@ -49,6 +49,7 @@ type Item = {
 };
 type Client = {
   order_count?: number;
+  volume?: number;
   deleted_at: string | null;
   id: number;
   name: string;
@@ -876,11 +877,14 @@ function App() {
       wait(false);
     }
   }
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     if (modal) {
       dialog.current?.showModal();
       dialog.current?.scrollTo(0, 0);
-    } else dialog.current?.close();
+    } else {
+      dialog.current?.close();
+      dialog.current?.classList.remove("leaving");
+    }
   }, [modal]);
   useEffect(() => {
     if (toast) {
@@ -897,10 +901,7 @@ function App() {
     ) {
       if (d.classList.contains("leaving")) return;
       d.classList.add("leaving");
-      setTimeout(() => {
-        d.classList.remove("leaving");
-        setModal("");
-      }, 140);
+      setTimeout(() => setModal(""), 140);
     } else setModal(m);
   }
   function open(m: string, f: any) {
@@ -1655,6 +1656,7 @@ function App() {
               <span>Клиент</span>
               <span>Каналы</span>
               <span>Заказы</span>
+              <span>Сумма заказов</span>
               <span>Контакт</span>
             </div>
             {!visibleClients.length && !busy && (
@@ -1676,6 +1678,9 @@ function App() {
                 </span>
                 <span aria-label={`Заказов: ${c.order_count}`}>
                   <span className="countLabel">Заказов:</span> {c.order_count}
+                </span>
+                <span>
+                  <span className="countLabel">Сумма:</span> {money(c.volume)}
                 </span>
                 <span>
                   {c.contact || c.identities[0]?.value} <ChevronRight />
@@ -1764,9 +1769,9 @@ function App() {
                 ? "Разбор переписки"
                 : modal === "client"
                   ? "Клиент"
-                  : form.id
-                    ? "Заказ №" + form.id
-                    : "Новый заказ")}
+                  : modal === "order"
+                    ? form.id ? "Заказ №" + form.id : "Новый заказ"
+                    : null)}
           </h2>
           {modal === "settings" && (
             <>

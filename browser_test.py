@@ -234,9 +234,27 @@ def scenario(port):
         for w in [320, 390, 768, 1024, 1440]:
             page.set_viewport_size(dict(width=w, height=810))
             assert page.locator("body").evaluate("e=>e.scrollWidth") <= w, w
+        settings = page.get_by_label("Настроить статусы", exact=True)
+        settings.hover()
+        expect(settings).to_have_css("background-color", "rgb(245, 245, 245)")
+        assert settings.evaluate("""el => {
+            const css = getComputedStyle(el)
+            return css.borderTopRightRadius === '0px' &&
+                css.borderBottomRightRadius === '0px' &&
+                el.offsetHeight === el.parentElement.clientHeight
+        }""")
         click("Настроить статусы")
-        expect(page.locator("dialog")).to_be_visible()
+        dialog = page.locator("dialog")
+        expect(dialog).to_be_visible()
+        dialog.evaluate("""el => {
+            window.titles = []
+            new MutationObserver(() => {
+                if (el.open) window.titles.push(el.querySelector('h2').textContent)
+            }).observe(el, {subtree:true, childList:true, characterData:true, attributes:true})
+        }""")
         close()
+        expect(dialog).to_be_hidden()
+        assert "Новый заказ" not in page.evaluate("window.titles")
         print(
             "OK: themes, clients, filters, status editing, drag, trash, restore, mobile"
         )

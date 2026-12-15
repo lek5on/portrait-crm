@@ -84,16 +84,20 @@ def client_list(c, x):
         }.get(x.frequency, "true")
     )
     sort = client_sorts[x.client_sort]
+    # Only sorting by volume requires computing amounts before pagination.
+    volume = """(select coalesce(sum(i.price),0) from orders o
+        join items i on i.parent=o.id where o.client=c.id and o.deleted_at is null) as volume,"""
+    by_volume = x.client_sort == "sum"
     rows = c.execute(
         f"""with filtered as (
-      select c.*,stats.order_count,stats.volume,count(*) over() as full_count
+      select c.*,stats.order_count,{volume if by_volume else ""}count(*) over() as full_count
       from clients c cross join lateral (
-        select count(*) as order_count,{("(select coalesce(sum(price),0) from orders o join items i on i.parent=o.id where o.client=c.id and o.deleted_at is null)" if x.client_sort=='sum' else '0')} as volume
+        select count(*) as order_count
         from orders where client=c.id and deleted_at is null
       ) stats where {' and '.join(terms)}
       order by {sort} limit %s offset %s
-    ) select f.*,coalesce((select json_agg(i) from identities i where client=f.id),'[]') identities
-      from filtered f order by {sort}""",
+    ) select c.*,{" " if by_volume else volume}coalesce((select json_agg(i) from identities i where client=c.id),'[]') identities
+      from filtered c order by {sort}""",
         [*params, PAGE_SIZE, x.offset],
     ).fetchall()
     return dict(

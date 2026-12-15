@@ -70,12 +70,13 @@ with sync_playwright() as p:
         expect(t.locator("tbody tr")).to_have_count(min(count,loaded+30),timeout=15000)
     t.get_by_role("button",name="Клиенты",exact=True).click()
     expect(t.locator(".directory .entry")).to_have_count(30)
+    expect(t.locator(".directory .entry > :nth-child(4)").first).to_contain_text("₽")
     heading = t.locator(".directoryHead")
-    expect(heading.locator("span")).to_have_text(["Клиент", "Каналы", "Заказы", "Контакт"])
+    expect(heading.locator("span")).to_have_text(["Клиент", "Каналы", "Заказы", "Сумма заказов", "Контакт"])
     for width in (390, 320, 1360):
         t.set_viewport_size({"width": width, "height": 820})
         labels = heading.locator("span:visible")
-        indices = [1, 4] if width < 720 else [1, 2, 3, 4]
+        indices = [1, 5] if width <= 720 else [1, 2, 3, 4, 5]
         expect(labels).to_have_count(len(indices))
         for i, index in enumerate(indices):
             cell = t.locator(f".directory .entry > :nth-child({index})").first
