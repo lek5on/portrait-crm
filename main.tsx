@@ -15,15 +15,6 @@ import {
   Phone,
   MessageCircle,
   ChevronDown,
-  FilePenLine,
-  Inbox,
-  Image,
-  Layers,
-  CheckCircle,
-  Factory,
-  Truck,
-  PackageCheck,
-  Ban,
   Users,
   ChartNoAxesColumn,
   Trash2,
@@ -31,29 +22,15 @@ import {
   ChevronRight,
 } from "lucide-react";
 import "./style.css";
-const stages = [
-    "Черновик",
-    "Новая заявка",
-    "Ждём фото",
-    "Макет на согласовании",
-    "Оплачен",
-    "В производстве",
-    "Отправлен",
-    "Получен",
-    "Отменён",
-  ],
-  channels = ["Telegram", "WhatsApp", "Сайт", "VK"],
-  icons = [
-    FilePenLine,
-    Inbox,
-    Image,
-    Layers,
-    CheckCircle,
-    Factory,
-    Truck,
-    PackageCheck,
-    Ban,
-  ];
+import { SlidersHorizontal, Settings2, Pencil, RotateCcw } from "lucide-react";
+type Stage = {
+  id: number;
+  name: string;
+  color: string;
+  position: number;
+  archived: boolean;
+};
+const channels = ["Telegram", "WhatsApp", "Сайт", "VK"];
 type Item = {
   size: string | null;
   people: number | null;
@@ -66,6 +43,7 @@ type Client = {
   identities: { channel: string; kind: string; value: string }[];
 };
 type Order = {
+  deleted_at: string | null;
   id: number;
   client: number;
   channel: string;
@@ -79,6 +57,7 @@ type Order = {
   version: number;
 };
 type Data = {
+  stages: Stage[];
   orders: Order[];
   clients: Client[];
   configured: boolean;
@@ -185,17 +164,125 @@ function App() {
     [drag, D] = useState(-1);
   const board = useRef<HTMLDivElement>(null),
     dialog = useRef<HTMLDialogElement>(null);
+
+  const [moving, move] = useState<number | null>(null),
+    [extra, refine] = useState("Любая сумма"),
+    [clientChannel, setCC] = useState("Все каналы"),
+    [frequency, setFreq] = useState("Все клиенты"),
+    [clientStage, setCS] = useState("Все статусы");
+  const all = data?.stages || [],
+    active = all.filter((a) => !a.archived),
+    stages = Object.fromEntries(all.map((a) => [a.id, a.name])) as Record<
+      number,
+      string
+    >;
   const clients = data?.clients || [],
-    orders = data?.orders || [],
+    orders = (data?.orders || []).filter((o) => !o.deleted_at),
+    bin = (data?.orders || []).filter((o) => o.deleted_at),
     byId = new Map(clients.map((c) => [c.id, c]));
   const matches = (s: string) =>
     s.toLowerCase().includes(q.trim().toLowerCase());
-  const list = orders.filter(
-    (o) =>
+  const info = (c: Client) =>
+    [c.name, c.contact, "#" + c.id, ...c.identities.map((i) => i.value)].join(
+      " ",
+    );
+  const visibleClients =
+    page !== 1
+      ? []
+      : clients.filter((c) => {
+          const own = orders.filter((o) => o.client === c.id);
+          return (
+            matches(info(c) + " " + own.map((o) => "№" + o.id).join(" ")) &&
+            (clientChannel === "Все каналы" ||
+              c.identities.some((i) => i.channel === clientChannel) ||
+              own.some((o) => o.channel === clientChannel)) &&
+            (clientStage === "Все статусы" ||
+              own.some((o) => stages[o.status] === clientStage)) &&
+            (frequency === "Все клиенты" ||
+              (frequency === "Повторные"
+                ? own.length > 1
+                : frequency === "С перепиской"
+                  ? data?.messages.some((m) => m.client === c.id)
+                  : own.length === 0))
+          );
+        });
+  const list = orders.filter((o) => {
+    const priced = o.items.length > 0 && o.items.every((i) => i.price != null);
+    return (
       (stage === "Все статусы" || stages[o.status] === stage) &&
       (channel === "Все каналы" || channel === o.channel) &&
-      matches("№" + o.id + " " + byId.get(o.client)?.name + " " + o.notes),
-  );
+      matches(
+        [
+          "№" + o.id,
+          info(byId.get(o.client)!),
+          o.notes,
+          o.deadline,
+          summary(o),
+        ].join(" "),
+      ) &&
+      (extra === "Любая сумма" ||
+        (extra === "Без цены"
+          ? !priced
+          : priced &&
+            (extra === "До 10 000 ₽"
+              ? Number(o.total) < 10000
+              : Number(o.total) >= 10000)))
+    );
+  });
+  function reset() {
+    search("");
+    if (page) {
+      setCC("Все каналы");
+      setFreq("Все клиенты");
+      setCS("Все статусы");
+    } else {
+      filter("Все каналы");
+      status("Все статусы");
+      refine("Любая сумма");
+    }
+  }
+  const count = (
+    page ? [clientChannel, clientStage, frequency] : [channel, stage, extra]
+  ).filter(
+    (v) =>
+      !["Все каналы", "Все статусы", "Все клиенты", "Любая сумма"].includes(v),
+  ).length;
+  function manage(path: string, payload: unknown, msg: string, next = "") {
+    run(async () => {
+      try {
+        await api(path, payload);
+        if (path.includes("stage")) {
+          status("Все статусы");
+          setCS("Все статусы");
+        }
+        open(next, {});
+        tell(msg);
+      } finally {
+        await load();
+      }
+    });
+  }
+  function discard(o: Order, restore = false) {
+    manage(
+      "trash",
+      { id: o.id, version: o.version, restore },
+      restore ? "Заказ восстановлен" : "Заказ №" + o.id + " в корзине",
+      restore ? "bin" : "",
+    );
+  }
+  function stageEdit(a?: Stage) {
+    open(
+      "edit",
+      a
+        ? {
+            id: a.id,
+            name: a.name,
+            color: a.color,
+            position: a.archived ? active.length : active.indexOf(a),
+          }
+        : { name: "", color: "#888888", position: active.length },
+    );
+  }
   async function run(fn: () => Promise<void>) {
     wait(true);
     error("");
@@ -246,7 +333,7 @@ function App() {
       channel:
         o?.channel || (channels.includes(channel) && channel) || channels[0],
       items: [],
-      status: 0,
+      status: active.some((a) => a.id === 0) ? 0 : 1,
       ...o,
     };
   }
@@ -263,7 +350,7 @@ function App() {
   }
   function save(f: any, kind = "order") {
     run(async () => {
-      const { history, total, analysis, paid, ...payload } = f;
+      const { history, total, analysis, paid, deleted_at, ...payload } = f;
       if (payload.items)
         payload.items = payload.items.map(({ size, people, price }: Item) => ({
           size,
@@ -282,12 +369,13 @@ function App() {
     });
   }
   function drop(id: number, s: number) {
+    move(null);
     D(-1);
     const o = orders.find((o) => o.id === id);
     if (!o || o.status === s || busy) return;
     const f = { ...fields(o), status: s };
     if (o.status === 0 && ![1, 8].includes(s)) {
-      error("Сначала переведите черновик в новую заявку.");
+      error("Сначала переведите заказ в начальную заявку.");
       return;
     }
     if (
@@ -367,7 +455,7 @@ function App() {
       <Search />
       <input
         aria-label="Поиск"
-        placeholder={page ? "Найти клиента" : "Поиск по заказам"}
+        placeholder={page ? "Имя, контакт или заказ" : "Поиск по заказам"}
         value={q}
         onChange={(e) => search(e.target.value)}
       />
@@ -417,39 +505,16 @@ function App() {
         </div>
       </header>
       <section>
-        <div className="row title">
+        <div className="tools">
           <h1>
             {["Заказы", "Клиенты", "Аналитика"][page]}{" "}
-            <small>
-              {data &&
-                (page === 0 ? list.length : page === 1 ? clients.length : "")}
-            </small>
+            {page !== 2 && (
+              <small>{page ? visibleClients.length : list.length}</small>
+            )}
           </h1>
           {!page && (
-            <div className="line">
-              <button
-                className="border"
-                onClick={() => open("ai", { channel: "Telegram", body: "" })}
-              >
-                <Sparkles />
-                Разбор ИИ
-              </button>
-              <button className="primary" onClick={() => order()}>
-                <Plus />
-                Новый заказ
-              </button>
-            </div>
-          )}
-          {page === 1 && find}
-        </div>
-        {!modal && warning}
-        {!data ? (
-          <button onClick={() => run(load)}>
-            {busy ? "Загрузка…" : "Обновить"}
-          </button>
-        ) : !page ? (
-          <>
-            <div className="row toolbar">
+            <>
+              {" "}
               <div className="switch">
                 {["Канбан", "Таблица"].map((v, i) => (
                   <button
@@ -462,60 +527,97 @@ function App() {
                   </button>
                 ))}
               </div>
-              <div className="line filters">
-                {find}
-                <Select
-                  label="Каналы"
-                  options={["Все каналы", ...channels]}
-                  value={channel}
-                  change={filter}
-                />
-                <Select
-                  label="Статусы"
-                  options={["Все статусы", ...stages]}
-                  value={stage}
-                  change={status}
-                />
-                {!table && stage === "Все статусы" && (
-                  <div className="arrows">
-                    {[ChevronLeft, ChevronRight].map((I, i) => (
-                      <button
-                        aria-label={i ? "Вправо" : "Влево"}
-                        key={i}
-                        onClick={() =>
-                          board.current?.scrollBy({
-                            left:
-                              (i ? 1 : -1) *
-                              ((board.current.firstElementChild?.clientWidth ||
-                                300) +
-                                16),
-                            behavior: matchMedia(
-                              "(prefers-reduced-motion: reduce)",
-                            ).matches
-                              ? "instant"
-                              : "smooth",
-                          })
-                        }
-                      >
-                        <I />
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+            </>
+          )}
+          {page !== 2 && (
+            <div className="line searchGroup">
+              {find}
+              <button className="border" onClick={() => open("filters", {})}>
+                <SlidersHorizontal />
+                Фильтры{count > 0 && <small>{count}</small>}
+              </button>
+              {(count > 0 || q) && (
+                <button aria-label="Сбросить фильтры" onClick={reset}>
+                  <X />
+                </button>
+              )}
             </div>
+          )}
+          {!page && (
+            <div className="line actions">
+              <div className="arrows">
+                <button
+                  title="Настроить статусы"
+                  aria-label="Настроить статусы"
+                  onClick={() => open("settings", {})}
+                >
+                  <Settings2 />
+                </button>
+                <button
+                  title="Корзина"
+                  aria-label="Корзина"
+                  onClick={() => open("bin", {})}
+                >
+                  <Trash2 />
+                  {bin.length > 0 && <small>{bin.length}</small>}
+                </button>
+              </div>{" "}
+              {!table && stage === "Все статусы" && (
+                <div className="arrows">
+                  {[ChevronLeft, ChevronRight].map((I, i) => (
+                    <button
+                      aria-label={i ? "Вправо" : "Влево"}
+                      key={i}
+                      onClick={() =>
+                        board.current?.scrollBy({
+                          left:
+                            (i ? 1 : -1) *
+                            ((board.current.firstElementChild?.clientWidth ||
+                              300) +
+                              1),
+                          behavior: matchMedia(
+                            "(prefers-reduced-motion: reduce)",
+                          ).matches
+                            ? "instant"
+                            : "smooth",
+                        })
+                      }
+                    >
+                      <I />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!page && (
+                <div className="line">
+                  <button
+                    className="border"
+                    onClick={() =>
+                      open("ai", { channel: "Telegram", body: "" })
+                    }
+                  >
+                    <Sparkles />
+                    Разбор ИИ
+                  </button>
+                  <button className="primary" onClick={() => order()}>
+                    <Plus />
+                    Новый заказ
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>{" "}
+        {!modal && warning}
+        {!data ? (
+          <button onClick={() => run(load)}>
+            {busy ? "Загрузка…" : "Обновить"}
+          </button>
+        ) : !page ? (
+          <>
             {!list.length ? (
               <p>
-                Заказов нет.{" "}
-                <button
-                  onClick={() => {
-                    search("");
-                    filter("Все каналы");
-                    status("Все статусы");
-                  }}
-                >
-                  Сбросить фильтры
-                </button>
+                Заказов нет. <button onClick={reset}>Сбросить фильтры</button>
               </p>
             ) : table ? (
               <div className="scroll">
@@ -545,7 +647,19 @@ function App() {
                         <td>
                           <Channel value={o.channel} />
                         </td>
-                        <td>{stages[o.status]}</td>
+                        <td>
+                          <span>
+                            <i
+                              className="dot"
+                              style={{
+                                background: active.find(
+                                  (a) => a.id === o.status,
+                                )?.color,
+                              }}
+                            />
+                            {stages[o.status]}
+                          </span>
+                        </td>
                         <td>{summary(o)}</td>
                         <td>{o.deadline}</td>
                         <td>
@@ -561,11 +675,20 @@ function App() {
                 </table>
               </div>
             ) : (
-              <div className="board" ref={board}>
-                {stages.map((s, i) => {
+              <div
+                className="board"
+                ref={board}
+                onDragOver={(e) => {
+                  if (moving === null) return;
+                  const b = e.currentTarget,
+                    rect = b.getBoundingClientRect();
+                  if (e.clientX < rect.left + 42) b.scrollLeft -= 28;
+                  if (e.clientX > rect.right - 42) b.scrollLeft += 28;
+                }}
+              >
+                {active.map(({ name: s, id: i, color }) => {
                   if (stage !== "Все статусы" && stage !== s) return null;
-                  const group = list.filter((o) => o.status === i),
-                    I = icons[i];
+                  const group = list.filter((o) => o.status === i);
                   return (
                     <article
                       key={i}
@@ -574,13 +697,19 @@ function App() {
                         e.preventDefault();
                         D(i);
                       }}
-                      onDrop={(e) =>
-                        drop(+e.dataTransfer.getData("text/plain"), i)
-                      }
+                      onDrop={(e) => moving !== null && drop(moving, i)}
                     >
                       <h3>
-                        <I />
-                        {s}
+                        <i className="dot" style={{ background: color }} />
+                        <button
+                          className="columnTitle"
+                          title={s}
+                          onClick={() =>
+                            stageEdit(active.find((a) => a.id === i))
+                          }
+                        >
+                          {s}
+                        </button>
                         <small>{group.length}</small>
                       </h3>
                       <div className="stack">
@@ -589,10 +718,17 @@ function App() {
                             className="card"
                             key={o.id}
                             draggable
-                            onDragStart={(e) =>
-                              e.dataTransfer.setData("text/plain", String(o.id))
-                            }
-                            onDragEnd={() => D(-1)}
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData(
+                                "text/plain",
+                                String(o.id),
+                              );
+                              move(o.id);
+                            }}
+                            onDragEnd={() => {
+                              move(null);
+                              D(-1);
+                            }}
                             onClick={() => order(o)}
                           >
                             <div className="row meta">
@@ -626,28 +762,30 @@ function App() {
           </>
         ) : page === 1 ? (
           <div className="scroll">
-            {clients
-              .filter((c) =>
-                matches(
-                  c.name +
-                    " " +
-                    c.contact +
-                    " " +
-                    c.identities.map((x) => x.value).join(" "),
-                ),
-              )
-              .map((c) => (
-                <button
-                  key={c.id}
-                  className="row entry"
-                  onClick={() => client(c)}
-                >
-                  {c.name}
-                  <span>
-                    {c.contact || c.identities[0]?.value} <ChevronRight />
-                  </span>
-                </button>
-              ))}
+            {!visibleClients.length && (
+              <p>
+                Клиентов не найдено.{" "}
+                <button onClick={reset}>Сбросить фильтры</button>
+              </p>
+            )}
+            {visibleClients.map((c) => (
+              <button
+                key={c.id}
+                className="row entry"
+                onClick={() => client(c)}
+              >
+                <b>{c.name}</b>
+                <span>
+                  {[...new Set(c.identities.map((x) => x.channel))].join(", ")}
+                </span>
+                <span>
+                  Заказов: {orders.filter((o) => o.client === c.id).length}
+                </span>
+                <span>
+                  {c.contact || c.identities[0]?.value} <ChevronRight />
+                </span>
+              </button>
+            ))}
           </div>
         ) : (
           <div className="scroll">
@@ -659,7 +797,12 @@ function App() {
                     {reports[i].map((r, j) => (
                       <div key={j} className="bar">
                         <div className="row">
-                          {i ? stages[r.stage] : r.month}
+                          {i
+                            ? stages[r.stage] +
+                              (all.find((a) => a.id === r.stage)?.archived
+                                ? " (архив)"
+                                : "")
+                            : r.month}
                           <b>{i ? r.total : money(r.revenue)}</b>
                         </div>
                         <div>
@@ -692,18 +835,331 @@ function App() {
       <dialog ref={dialog} onCancel={() => show("")}>
         <div className="row">
           <h2>
-            {modal === "ai"
-              ? "Разбор переписки"
-              : modal === "client"
-                ? "Клиент"
-                : form.id
-                  ? "Заказ №" + form.id
-                  : "Новый заказ"}
+            {(
+              {
+                settings: "Статусы",
+                edit: form.id == null ? "Новый статус" : "Изменить статус",
+                remove: "Удалить статус?",
+                bin: "Корзина",
+                filters: "Фильтры",
+                delete: "Удалить заказ?",
+              } as Record<string, string>
+            )[modal] ??
+              (modal === "ai"
+                ? "Разбор переписки"
+                : modal === "client"
+                  ? "Клиент"
+                  : form.id
+                    ? "Заказ №" + form.id
+                    : "Новый заказ")}
           </h2>
           <button aria-label="Закрыть" onClick={() => show("")}>
             <X />
           </button>
         </div>
+        {modal === "filters" && (
+          <>
+            <label>
+              Канал
+              <Select
+                label="Каналы"
+                options={["Все каналы", ...channels]}
+                value={page ? clientChannel : channel}
+                change={page ? setCC : filter}
+              />
+            </label>
+            <label>
+              Статус заказа
+              <Select
+                label="Статусы"
+                options={["Все статусы", ...active.map((a) => a.name)]}
+                value={page ? clientStage : stage}
+                change={page ? setCS : status}
+              />
+            </label>
+            {page ? (
+              <label>
+                Клиенты
+                <Select
+                  label="Группа клиентов"
+                  options={[
+                    "Все клиенты",
+                    "Повторные",
+                    "С перепиской",
+                    "Без заказов",
+                  ]}
+                  value={frequency}
+                  change={setFreq}
+                />
+              </label>
+            ) : (
+              <label>
+                Сумма
+                <Select
+                  label="Сумма"
+                  options={[
+                    "Любая сумма",
+                    "Без цены",
+                    "До 10 000 ₽",
+                    "От 10 000 ₽",
+                  ]}
+                  value={extra}
+                  change={refine}
+                />
+              </label>
+            )}
+            <button className="primary" onClick={() => show("")}>
+              Показать · {page ? visibleClients.length : list.length}
+            </button>
+            <button className="removeCard" onClick={reset}>
+              Сбросить фильтры
+            </button>
+          </>
+        )}
+        {modal === "settings" && (
+          <>
+            <button className="primary" onClick={() => stageEdit()}>
+              <Plus />
+              Добавить статус
+            </button>
+            {[false, true].map((arch) => (
+              <React.Fragment key={String(arch)}>
+                {arch && all.some((a) => a.archived) && <h3>Архив статусов</h3>}
+                {all
+                  .filter((a) => a.archived === arch)
+                  .map((a) => (
+                    <div className="row stageRow" key={a.id}>
+                      <button onClick={() => stageEdit(a)}>
+                        <i className="dot" style={{ background: a.color }} />
+                        {a.name}
+                        {arch ? <RotateCcw /> : <Pencil />}
+                      </button>
+                      {!arch && (
+                        <button
+                          aria-label={"Удалить статус " + a.name}
+                          onClick={() =>
+                            open("remove", {
+                              ...a,
+                              count: orders.filter((o) => o.status === a.id)
+                                .length,
+                              action: "",
+                            })
+                          }
+                        >
+                          <Trash2 />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+              </React.Fragment>
+            ))}
+          </>
+        )}
+        {modal === "edit" && (
+          <>
+            {input("name", "Название статуса")}
+            <label>
+              Цвет статуса
+              <input
+                type="color"
+                value={form.color}
+                onChange={(e) => update({ color: e.target.value })}
+              />
+            </label>
+            <div className="swatches">
+              {[
+                "#888888",
+                "#242424",
+                "#ac5849",
+                "#c38720",
+                "#328768",
+                "#3273bc",
+                "#7455bc",
+                "#bd5388",
+              ].map((color) => (
+                <button
+                  key={color}
+                  aria-label={color}
+                  aria-pressed={form.color === color}
+                  style={{ background: color }}
+                  onClick={() => update({ color })}
+                />
+              ))}
+            </div>
+            {form.id !== 0 && (
+              <label>
+                Позиция
+                <select
+                  value={form.position}
+                  onChange={(e) => update({ position: +e.target.value })}
+                >
+                  {[...active.filter((a) => a.id !== form.id), null].map(
+                    (a, i) =>
+                      a?.id === 0 ? null : (
+                        <option key={i} value={i}>
+                          {a ? "Перед «" + a.name + "»" : "В конце"}
+                        </option>
+                      ),
+                  )}
+                </select>
+              </label>
+            )}
+            {form.id != null && form.id <= 8 && (
+              <p>
+                Назначение этапа сохраняется ·{" "}
+                {
+                  [
+                    "Черновик",
+                    "Новая заявка",
+                    "Ждём фото",
+                    "Согласование",
+                    "Оплата",
+                    "Производство",
+                    "Отправка",
+                    "Получение",
+                    "Отмена",
+                  ][form.id]
+                }
+              </p>
+            )}
+            <button
+              className="primary"
+              disabled={busy || !form.name.trim() || form.name.length > 48}
+              onClick={() =>
+                manage("stage", form, "Статус сохранён", "settings")
+              }
+            >
+              {all.find((a) => a.id === form.id)?.archived
+                ? "Восстановить статус"
+                : "Сохранить статус"}
+            </button>
+            <button className="removeCard" onClick={() => open("settings", {})}>
+              Назад
+            </button>
+          </>
+        )}
+        {modal === "remove" && (
+          <>
+            <p>
+              «{form.name}» · заказов: {form.count}. История сохранится. Статус
+              можно восстановить из архива.
+            </p>
+            {form.id === 0 && (
+              <p>
+                Для создания черновиков из переписки потребуется восстановить
+                этот этап.
+              </p>
+            )}
+            {form.id === 1 && (
+              <p>
+                Чтобы переводить черновики в заявки, потребуется восстановить
+                этот этап.
+              </p>
+            )}
+            {[4, 6].includes(form.id) && (
+              <p>
+                Новые события этого этапа перестанут попадать в отчёты до его
+                восстановления.
+              </p>
+            )}
+            {form.count > 0 && (
+              <label>
+                Что сделать с заказами?
+                <select
+                  value={form.action}
+                  onChange={(e) => update({ action: e.target.value })}
+                >
+                  <option value="">Выберите действие</option>
+                  {active
+                    .filter(
+                      (a) =>
+                        a.id !== form.id &&
+                        (form.id !== 0 || [1, 8].includes(a.id)),
+                    )
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        Перенести в «{a.name}»
+                      </option>
+                    ))}
+                  <option value="trash">Отправить в корзину</option>
+                </select>
+              </label>
+            )}
+            {form.action === "4" && (
+              <p>
+                Перенос зафиксирует оплату для всех ещё не оплаченных заказов.
+              </p>
+            )}
+            <button
+              className="primary"
+              disabled={busy || (!!form.count && !form.action)}
+              onClick={() =>
+                manage(
+                  "remove-stage",
+                  {
+                    id: form.id,
+                    count: form.count,
+                    trash: form.action === "trash",
+                    target:
+                      form.action && form.action !== "trash"
+                        ? +form.action
+                        : null,
+                  },
+                  "Статус удалён",
+                  "settings",
+                )
+              }
+            >
+              Удалить статус
+            </button>
+            <button className="removeCard" onClick={() => open("settings", {})}>
+              Отмена
+            </button>
+          </>
+        )}
+        {modal === "delete" && (
+          <>
+            <p>Заказ №{form.id} можно будет восстановить из корзины.</p>
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => discard(form)}
+            >
+              В корзину
+            </button>
+          </>
+        )}
+        {modal === "bin" && (
+          <>
+            {!bin.length ? (
+              <p>Корзина пуста</p>
+            ) : (
+              bin.map((o) => (
+                <div className="row stageRow" key={o.id}>
+                  <div>
+                    №{o.id} · {byId.get(o.client)?.name}
+                    <p>{stages[o.status]}</p>
+                  </div>
+                  {active.some((a) => a.id === o.status) ? (
+                    <button disabled={busy} onClick={() => discard(o, true)}>
+                      <RotateCcw />
+                      Восстановить
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() =>
+                        stageEdit(all.find((a) => a.id === o.status))
+                      }
+                    >
+                      Вернуть статус
+                    </button>
+                  )}
+                </div>
+              ))
+            )}
+          </>
+        )}
+
         {modal === "ai" && (
           <>
             {source}
@@ -785,7 +1241,7 @@ function App() {
                         {m.channel} · {date(m.at)}
                       </p>
                       <p>{m.body}</p>
-                      {m.parent && (
+                      {m.parent && orders.some((o) => o.id === m.parent) && (
                         <button
                           className="border"
                           onClick={() =>
@@ -864,14 +1320,19 @@ function App() {
                     Статус
                     <Select
                       label="Статус заказа"
-                      options={
-                        !form.id ||
-                        orders.find((o) => o.id === form.id)?.status === 0
-                          ? [stages[0], stages[1], stages[8]]
-                          : stages
-                      }
+                      options={active
+                        .filter(
+                          (a) =>
+                            (form.id &&
+                              orders.find((o) => o.id === form.id)?.status !==
+                                0) ||
+                            [0, 1, 8].includes(a.id),
+                        )
+                        .map((a) => a.name)}
                       value={stages[form.status]}
-                      change={(s) => update({ status: stages.indexOf(s) })}
+                      change={(s) =>
+                        update({ status: active.find((a) => a.name === s)?.id })
+                      }
                     />
                   </label>
                 )}
@@ -956,11 +1417,22 @@ function App() {
                 {form.history?.map((h: any, i: number) => (
                   <p key={i}>
                     {date(h.at)} · {stages[h.stage]}
+                    {all.find((a) => a.id === h.stage)?.archived
+                      ? " (архив)"
+                      : ""}
                   </p>
                 ))}
+                {result && !active.some((a) => a.id === 0) && (
+                  <p role="alert">
+                    Сначала восстановите этап «{stages[0]}» в настройках
+                    статусов.
+                  </p>
+                )}
                 <button
                   className="primary"
-                  disabled={busy}
+                  disabled={
+                    busy || (!!result && !active.some((a) => a.id === 0))
+                  }
                   onClick={() => save(form)}
                 >
                   {busy
@@ -973,8 +1445,34 @@ function App() {
             )}
           </>
         )}
+        {modal === "order" && form.id && (
+          <button className="removeCard" onClick={() => open("delete", form)}>
+            <Trash2 />
+            Удалить заказ
+          </button>
+        )}
         {warning}
       </dialog>
+      {moving !== null && (
+        <footer
+          className={drag === -2 ? "hot" : ""}
+          onDragOver={(e) => {
+            e.preventDefault();
+            D(-2);
+          }}
+          onDragLeave={() => D(-1)}
+          onDrop={(e) => {
+            e.preventDefault();
+            move(null);
+            D(-1);
+            const o = orders.find((o) => o.id === moving);
+            if (o) discard(o);
+          }}
+          aria-label="Перетащите в корзину"
+        >
+          <Trash2 />
+        </footer>
+      )}
       {toast && <aside role="status">{toast}</aside>}
     </main>
   );

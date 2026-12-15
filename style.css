@@ -561,3 +561,324 @@ aside {
     scroll-behavior: auto !important;
   }
 }
+/* One continuous board, with a single scrolling surface. */
+header {
+  height: 60px;
+  padding-inline: 2vw;
+}
+section {
+  padding: 0 2vw 14px;
+}
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.tools h1 {
+  font-size: 25px;
+  white-space: nowrap;
+  margin-right: 6px;
+}
+.tools small {
+  font-size: 12px;
+  padding: 3px 6px;
+}
+.tools button {
+  font-size: 13px;
+  padding: 0 11px;
+  gap: 6px;
+  min-height: 36px;
+}
+.tools .switch button {
+  min-height: 30px;
+}
+.tools .arrows button {
+  padding-inline: 9px;
+}
+.tools .find input {
+  width: clamp(128px, 12vw, 225px);
+  min-height: 36px;
+}
+.searchGroup {
+  margin-left: auto;
+}
+.actions,
+.searchGroup,
+.actions .line {
+  gap: 7px;
+}
+.board {
+  background: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  align-items: stretch;
+  overscroll-behavior: contain;
+}
+article {
+  flex: 0 0 max(280px, 25%);
+  border-radius: 0;
+  background: transparent;
+  border-right: 1px solid var(--line);
+  min-height: 100%;
+  height: max-content;
+}
+article:only-child {
+  flex-basis: 100%;
+}
+article:only-child .stack {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr));
+  column-gap: 10px;
+}
+article.over {
+  background: var(--active);
+  box-shadow: inset 0 0 0 1px var(--fg);
+}
+article h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 49px;
+  gap: 9px;
+  background: var(--well);
+  padding: 0 13px;
+  border-bottom: 1px solid var(--line);
+}
+.columnTitle {
+  font-weight: 600;
+  display: block;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+.columnTitle:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px #8887;
+  flex: none;
+}
+.stack {
+  padding: 10px;
+  overflow: visible;
+}
+.card {
+  padding: 13px 14px;
+  cursor: grab;
+}
+.card:active {
+  cursor: grabbing;
+}
+.meta {
+  margin-bottom: 10px;
+}
+.foot {
+  margin-top: 11px;
+  padding-top: 10px;
+}
+.foot strong {
+  white-space: nowrap;
+}
+.stageRow {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 0;
+}
+.stageRow button:first-child {
+  justify-content: flex-start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.stageRow button:first-child svg {
+  color: var(--sub);
+  width: 14px;
+}
+.stageRow div {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.swatches {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px;
+}
+.swatches button {
+  min-height: 30px;
+  width: 30px;
+  border-radius: 50%;
+}
+.swatches [aria-pressed="true"] {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
+input[type="color"] {
+  padding: 4px;
+  cursor: pointer;
+}
+.removeCard {
+  margin: 10px auto 0;
+}
+footer {
+  position: fixed;
+  z-index: 6;
+  bottom: 15px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, 85vw);
+  height: 68px;
+  display: grid;
+  place-items: center;
+  background: #111d;
+  color: white;
+  border: 1px solid #ffffff55;
+  box-shadow: 0 8px 24px #0003;
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+}
+footer svg {
+  pointer-events: none;
+  width: 24px;
+  height: 24px;
+}
+footer.hot {
+  background: #000;
+  outline: 2px dashed white;
+  outline-offset: -7px;
+}
+section > .scroll > .entry {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 0.65fr 1fr;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.entry span:last-child {
+  justify-content: space-between;
+}
+td:last-child,
+th:last-child {
+  text-align: right;
+}
+dialog > div:first-child {
+  position: sticky;
+  top: -24px;
+  z-index: 3;
+  background: var(--bg);
+  padding-block: 6px;
+}
+@media (min-width: 721px) and (max-width: 1220px) {
+  .actions {
+    margin-left: auto;
+  }
+  .tools {
+    gap: 8px;
+  }
+  .searchGroup {
+    margin-left: 0;
+  }
+  .tools .arrows + .arrows {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .actions .arrows:first-child {
+    display: flex;
+  }
+}
+@media (max-width: 720px) {
+  header {
+    height: auto;
+    padding-inline: 4vw;
+  }
+  section {
+    padding-inline: 3vw;
+  }
+  .tools {
+    gap: 8px;
+    margin: 10px 0;
+  }
+  .tools h1 {
+    font-size: 21px;
+    margin-right: auto;
+  }
+  .tools button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .tools .switch button {
+    padding-inline: 7px;
+  }
+  .actions,
+  .searchGroup {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .searchGroup .find {
+    flex: 1;
+    min-width: 0;
+  }
+  .searchGroup .find input {
+    width: 100%;
+  }
+  .actions .arrows button {
+    padding-inline: 7px;
+  }
+  article {
+    flex-basis: min(85vw, 330px);
+  }
+  section > .scroll > .entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  dialog > div:first-child {
+    top: -16px;
+  }
+}
+@media (max-width: 380px) {
+  .actions button svg:not(.arrows svg),
+  .tools .switch svg {
+    display: none;
+  }
+  .actions .arrows button {
+    padding-inline: 6px;
+  }
+  .actions .arrows small {
+    display: none;
+  }
+  .actions .line button {
+    padding-inline: 6px;
+  }
+}
+.board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: max(280px, 25%);
+  grid-template-rows: minmax(100%, max-content);
+}
+.board:has(article:only-child) {
+  grid-auto-columns: 100%;
+}
+.board article {
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+}
+.board:has(.over) {
+  scroll-snap-type: none;
+}
+@media (max-width: 720px) {
+  .board {
+    grid-auto-columns: min(85vw, 330px);
+  }
+}
