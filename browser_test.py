@@ -272,6 +272,13 @@ def channel_scenario(port, provider):
         dialog = page.locator("dialog")
         for index in (1, 2, 3, 0):
             channel, body, _ = cases[index]
+            if index == 2:
+                provider.return_value = json.dumps(dict(
+                    intent="Новая заявка", notes=body, name="Алексей",
+                    contact=None, budget=None, deadline="до 9 мая", existing=None,
+                    items=[dict(size="20 × 30", people=1, price=None)] * 2,
+                    missing=[], questions=["Успеете до 9 мая?"],
+                ))
             dialog.get_by_label("Канал", exact=True).select_option(channel)
             dialog.locator("textarea").fill(body)
             with page.expect_response("**/api/analyze") as response:
@@ -283,6 +290,13 @@ def channel_scenario(port, provider):
                 expect(dialog.get_by_label("Людей", exact=True)).to_have_value("4")
                 expect(dialog.get_by_label("Цена, ₽", exact=True)).to_have_value("")
                 expect(dialog.get_by_label("Бюджет", exact=True)).to_have_value("до 25к")
+            if index == 2:
+                review = dialog.locator(".analysisReview")
+                expect(review).to_contain_text("контакт для связи")
+                expect(review.locator("ul")).to_contain_text("Пришлёте фотографии")
+                expect(review.locator("ul")).not_to_contain_text("Успеете до 9 мая?")
+                expect(dialog.locator(".item")).to_have_count(2)
+                expect(review.locator("details p")).to_have_text(body)
             if index == 0:
                 break
             dialog.get_by_role("button", name="Закрыть", exact=True).click()

@@ -66,7 +66,17 @@ def test():
             a["items"] = [dict(size=s, people=n, price=None) for s, n in a["items"]]
             src = dict(channel=channel, body=body)
             with patch.object(m, "provider", return_value=json.dumps(a)):
-                assert post(src, path="analyze") == a
+                parsed = post(src, path="analyze")
+                for key in ("intent","name","contact","deadline","budget","existing","items"):
+                    assert parsed[key] == a[key]
+                if channel == "Сайт":
+                    raw = dict(a, notes=body, missing=[], questions=["Успеете до 9 мая?"])
+                    with patch.object(m, "provider", return_value=json.dumps(raw)):
+                        reviewed = post(src, path="analyze")
+                    assert reviewed["notes"] != body and len(reviewed["items"]) == 2
+                    assert "контакт для связи" in reviewed["missing"]
+                    assert any("фотографии" in q for q in reviewed["questions"])
+                    assert "Успеете до 9 мая?" not in reviewed["questions"]
         for bad in ["{", '{"status":4}', m.httpx.TimeoutException("timeout")]:
             with patch.object(m, "provider", side_effect=[bad]):
                 post(src, 502, "analyze")

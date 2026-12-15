@@ -1941,3 +1941,10 @@ dialog.orderDialog > div:first-child {
   .emptyActions button { flex: 1 1 100% }
   .binTools button { padding-inline: 8px }
 }
+
+.analysisReview {display:grid;gap:14px;margin:12px 0 20px;font-size:14px;line-height:1.45}
+.analysisReview p {margin:3px 0 0;font-size:14px}
+.analysisReview > p {color:var(--fg);font-size:15px}
+.analysisReview summary {cursor:pointer;color:var(--sub);font-size:13px}
+.analysisReview ul {margin:5px 0 0;padding-left:19px}
+.analysisReview li {padding:2px 0;overflow-wrap:anywhere}

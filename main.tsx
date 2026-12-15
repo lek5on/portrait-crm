@@ -2482,10 +2482,24 @@ function App() {
                 <h3>
                   {result.intent} {result.existing && "№" + result.existing}
                 </h3>
-                <p>{form.body}</p>
-                <p>{result.notes}</p>
-                <p>Не хватает данных — {result.missing.join(", ") || "нет"}</p>
-                <p>{result.questions.join("\n")}</p>
+                <div className="analysisReview">
+                  {result.notes && <p>{result.notes}</p>}
+                  <details open={!result.notes}>
+                    <summary>Исходное сообщение</summary>
+                    <p>{form.body}</p>
+                  </details>
+                  {result.missing.length > 0 && (
+                    <div><b>Не хватает данных</b><p>{result.missing.join(", ")}</p></div>
+                  )}
+                  {result.questions.length > 0 && (
+                    <div>
+                      <b>Что спросить у клиента</b>
+                      <ul>{result.questions.map((question: string, index: number) => (
+                        <li key={index}>{question}</li>
+                      ))}</ul>
+                    </div>
+                  )}
+                </div>
               </>
             )}
             {result && result.intent !== "Новая заявка" ? (
