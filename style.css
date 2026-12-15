@@ -1775,3 +1775,39 @@ dialog.orderDialog > div:first-child {
     padding-right: 7px;
   }
 }
+
+.orderTable thead tr:hover {
+  cursor: default;
+  background: var(--bg);
+}
+.orderTable th, .directoryHead {
+  padding-block: 0;
+}
+.sortHeading {
+  width: 100%;
+  min-height: 42px;
+  padding: 0;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
+}
+.sortHeading svg {
+  width: 13px;
+  height: 13px;
+  opacity: .48;
+}
+.sortHeading .ascending {
+  transform: rotate(180deg);
+}
+.sortHeading:hover, .sortHeading[data-active="true"] {
+  color: var(--fg);
+  background: transparent;
+}
+.sortHeading:hover svg, .sortHeading[data-active="true"] svg {
+  opacity: 1;
+}
+.orderTable th:last-child .sortHeading {
+  justify-content: flex-end;
+}

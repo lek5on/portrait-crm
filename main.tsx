@@ -181,7 +181,47 @@ const clientSorts: Record<string, string> = {
   many: "Больше заказов",
   few: "Меньше заказов",
   sum: "По сумме заказов ↓",
+  sumAsc: "По сумме заказов ↑",
 };
+const tableSorts = {
+  ...orderSorts,
+  late: "Поздний срок",
+};
+const orderColumns = [
+  ["Заказ", "old", "new"],
+  ["Клиент", "name", "reverse"],
+  ["Канал"],
+  ["Статус"],
+  ["Изделия"],
+  ["Срок", "deadline", "late"],
+  ["Сумма", "low", "high"],
+];
+const clientColumns = [
+  ["Клиент", "name", "reverse"],
+  ["Каналы"],
+  ["Заказы", "few", "many"],
+  ["Сумма заказов", "sumAsc", "sum"],
+  ["Контакт"],
+];
+function sortHeading([label, asc, desc]: string[], mode: string, change: (s: string) => void, table = false) {
+  if (!asc || !desc) {
+    return table ? <th key={label}>{label}</th> : <span key={label}>{label}</span>;
+  }
+  const up = mode === asc, down = mode === desc;
+  const direction = up ? "ascending" : down ? "descending" : "none";
+  const action = up ? "По убыванию" : down ? "Сбросить сортировку" : "По возрастанию";
+  const button = (
+    <button className="sortHeading" title={action}
+      aria-label={label + ". " + action}
+      data-active={up || down}
+      onClick={() => change(up ? desc : down ? "" : asc)}>
+      {label}
+      {up || down ? <ChevronDown className={up ? "ascending" : ""} /> : <ArrowUpDown />}
+    </button>
+  );
+  return table ? <th key={label} aria-sort={direction}>{button}</th>
+    : <span key={label}>{button}</span>;
+}
 function Menu({
   label,
   icon,
@@ -278,8 +318,11 @@ function SortMenu({
   column?: string;
   client?: boolean;
 }) {
-  const choices = client ? clientSorts : orderSorts;
-  const def = column ? "manual" : client ? "name" : "new";
+  const choices = column ? orderSorts : {
+    "": "По умолчанию",
+    ...(client ? clientSorts : tableSorts),
+  };
+  const def = column ? "manual" : "";
   return (
     <Menu
       compact={!!column}
@@ -647,8 +690,8 @@ function App() {
     [frequency, setFreq] = useState("Все клиенты"),
     [clientStage, setCS] = useState("Все статусы");
   const [sorts, setSorts] = useState<Record<number, string>>({});
-  const [tableSort, setTableSort] = useState("new"),
-    [clientSort, setClientSort] = useState("name");
+  const [tableSort, setTableSort] = useState(""),
+    [clientSort, setClientSort] = useState("");
   const [related, relate] = useState<Data>(),
     [pending, mark] = useState<number[]>([]);
   const generation = useRef(0),
@@ -668,7 +711,7 @@ function App() {
             ? "low"
             : "high",
     sorts,
-    sort: tableSort,
+    sort: tableSort || "new",
     table,
   };
   const directory = {
@@ -677,7 +720,7 @@ function App() {
     channel: clientChannel === "Все каналы" ? "" : clientChannel,
     stage: clientStage === "Все статусы" ? "" : clientStage,
     frequency,
-    client_sort: clientSort,
+    client_sort: clientSort || "name",
   };
   const previousSorts = useRef(sorts);
   const queryKey =
@@ -1440,17 +1483,7 @@ function App() {
                 <table>
                   <thead>
                     <tr>
-                      {[
-                        "Заказ",
-                        "Клиент",
-                        "Канал",
-                        "Статус",
-                        "Изделия",
-                        "Срок",
-                        "Сумма",
-                      ].map((x) => (
-                        <th key={x}>{x}</th>
-                      ))}
+                      {orderColumns.map((col) => sortHeading(col, tableSort, setTableSort, true))}
                     </tr>
                   </thead>
                   <tbody>
@@ -1653,11 +1686,7 @@ function App() {
             onScroll={scrollRows}
           >
             <div className="row directoryHead">
-              <span>Клиент</span>
-              <span>Каналы</span>
-              <span>Заказы</span>
-              <span>Сумма заказов</span>
-              <span>Контакт</span>
+              {clientColumns.map((col) => sortHeading(col, clientSort, setClientSort))}
             </div>
             {!visibleClients.length && !busy && (
               <p>

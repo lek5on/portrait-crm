@@ -6,12 +6,12 @@ from database import db, os
 from workflow import lock, check, available
 
 router = APIRouter()
-Sort = Literal["manual", "new", "old", "high", "low", "name", "reverse", "deadline"]
+Sort = Literal["manual", "new", "old", "high", "low", "name", "reverse", "deadline", "late"]
 
 
 class BoardQuery(BaseModel):
     directory: bool = False
-    client_sort: Literal["name", "reverse", "new", "old", "many", "few", "sum"] = "name"
+    client_sort: Literal["name", "reverse", "new", "old", "many", "few", "sum", "sumAsc"] = "name"
     frequency: str = ""
     channel: str = ""
     stage: str = ""
@@ -39,6 +39,7 @@ ordering = {
         " nulls last",
     ),
 }
+ordering["late"] = (ordering["deadline"][0], " desc nulls last")
 clients_sql = """select *,coalesce((select json_agg(i) from identities i where client=clients.id),'[]') identities from clients"""
 
 
@@ -51,6 +52,7 @@ client_sorts = {
     "many": "order_count desc,name,id",
     "few": "order_count,name,id",
     "sum": "volume desc,name,id",
+    "sumAsc": "volume,name,id",
 }
 
 
@@ -87,7 +89,7 @@ def client_list(c, x):
     # Only sorting by volume requires computing amounts before pagination.
     volume = """(select coalesce(sum(i.price),0) from orders o
         join items i on i.parent=o.id where o.client=c.id and o.deleted_at is null) as volume,"""
-    by_volume = x.client_sort == "sum"
+    by_volume = x.client_sort in ("sum", "sumAsc")
     rows = c.execute(
         f"""with filtered as (
       select c.*,stats.order_count,{volume if by_volume else ""}count(*) over() as full_count
