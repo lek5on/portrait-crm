@@ -1,6 +1,6 @@
 """Optional end-to-end test. Requires Playwright and Google Chrome."""
 
-import threading, time, socket
+import threading, time, socket, sys
 import uvicorn
 from playwright.sync_api import sync_playwright, expect
 from check import m, os, uuid, patch, sql, json, cases
@@ -261,6 +261,61 @@ def scenario(port):
         browser.close()
 
 
+def empty_bin_scenario(port):
+    """Run only on this script's disposable schema."""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="chrome", headless=True)
+        page = browser.new_page(viewport={"width": 390, "height": 800})
+        base = f"http://127.0.0.1:{port}/"
+        def post(path, payload, expected=200):
+            result = page.request.post(base + "api/" + path, data=payload)
+            assert result.status == expected, result.text()
+            return result.json()
+
+        def click(label):
+            page.get_by_role("button", name=label, exact=True).click(timeout=10000)
+
+        oid = post("order", dict(name="Мария", channel="VK", status=0,
+                                  body="Хочу портрет", identifier="vk001"))
+        active = post("order", dict(name="Алексей", channel="VK", status=0))
+        owner = page.request.get(base + "api/order/" + str(oid)).json()["client"]
+        post("trash", dict(id=oid, version=1))
+        post("client-trash", dict(id=owner))
+        page.goto(base)
+        click("Корзина")
+        click("Очистить корзину")
+        click("Отмена")
+        expect(page.get_by_text("Восстановить", exact=True)).to_be_visible()
+        click("Очистить корзину")
+        post("trash", dict(id=oid, version=2, restore=True))
+        post("trash", dict(id=oid, version=3))
+        click("Очистить навсегда")
+        expect(page.get_by_role("alert")).to_contain_text("Содержимое корзины изменилось")
+        page.reload()
+        click("Корзина")
+        click("Очистить корзину")
+        click("Очистить навсегда")
+        expect(page.locator("dialog")).to_be_hidden()
+        click("Корзина")
+        expect(page.get_by_text("Корзина пуста")).to_be_visible()
+        click("Закрыть")
+        post("trash", dict(id=oid, version=5, restore=True), 409)
+        click("Клиенты")
+        click("Удалённые клиенты")
+        click("Очистить корзину")
+        click("Очистить навсегда")
+        expect(page.locator("dialog")).to_be_hidden()
+        click("Удалённые клиенты")
+        expect(page.get_by_text("Удалённых клиентов нет")).to_be_visible()
+        post("client-trash", dict(id=owner, restore=True), 409)
+        state = m.data()
+        assert [o["id"] for o in state["orders"]] == [active]
+        assert state["messages"][0]["body"] == "Хочу портрет"
+        assert state["messages"][0]["parent"] is None
+        print("OK: empty bins, cancel, stale confirmation, protected active order and message")
+        browser.close()
+
+
 if __name__ == "__main__":
     schema = "ui_" + uuid.uuid4().hex
     with m.db() as c:
@@ -295,7 +350,10 @@ if __name__ == "__main__":
             try:
                 while not server.started and worker.is_alive():
                     time.sleep(0.1)
-                scenario(port)
+                if "--empty-bin" in sys.argv:
+                    empty_bin_scenario(port)
+                else:
+                    scenario(port)
             finally:
                 server.should_exit = True
                 worker.join(10)

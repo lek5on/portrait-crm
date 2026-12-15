@@ -97,7 +97,7 @@ def data(client: int | None = None):
             configured=bool(os.getenv("OPENAI_API_KEY")),
             clients=c.execute(
                 (
-                    board.clients_sql + " order by name"
+                    board.clients_sql + " where cleared_at is null order by name"
                     if client is None
                     else board.clients_sql + " where id=%s"
                 ),
@@ -106,7 +106,7 @@ def data(client: int | None = None):
             orders=c.execute(
                 """select *,coalesce((select json_agg(i order by i.id) from items i where parent=o.id),'[]') items,
  (select json_agg(h order by at,h.id) from history h where parent=o.id) history,
- (select sum(price) from items where parent=o.id) total from orders o where (%s::int is null or client=%s) order by id desc""",
+ (select sum(price) from items where parent=o.id) total from orders o where cleared_at is null and (%s::int is null or client=%s) order by id desc""",
                 (client, client),
             ).fetchall(),
             messages=c.execute(

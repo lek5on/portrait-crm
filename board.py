@@ -1,4 +1,5 @@
 from typing import Literal
+from pydantic import AwareDatetime
 import json
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
@@ -131,7 +132,7 @@ def board(x: BoardQuery):
                 messages=[],
             )
             result["orders"] = c.execute(
-                "select id,client,status,version,deleted_at from orders where deleted_at is not null order by deleted_at desc"
+                "select id,client,status,version,deleted_at from orders where deleted_at is not null and cleared_at is null order by deleted_at desc"
             ).fetchall()
         conditions = ["o.deleted_at is null"]
         params = []
@@ -219,7 +220,7 @@ def board(x: BoardQuery):
 def deleted_clients():
     with db() as c:
         return c.execute(
-            "select id,name,contact from clients where deleted_at is not null order by deleted_at desc"
+            "select id,name,contact,deleted_at from clients where deleted_at is not null and cleared_at is null order by deleted_at desc"
         ).fetchall()
 
 
@@ -305,10 +306,51 @@ class ClientAction(BaseModel):
 @router.post("/api/client-trash")
 def archive_client(x: ClientAction):
     with db() as c:
+        lock(c)
         check(
             c.execute(
-                "update clients set deleted_at=case when %s then null else now() end where id=%s and (deleted_at is not null)=%s",
+                "update clients set deleted_at=case when %s then null else now() end where id=%s and cleared_at is null and (deleted_at is not null)=%s",
                 (x.restore, x.id, x.restore),
             ).rowcount,
             "Карточка клиента уже изменена",
         )
+
+
+class EmptyTrash(BaseModel):
+    kind: Literal["orders", "clients"]
+    entries: dict[int, AwareDatetime] = Field(min_length=1)
+
+
+@router.post("/api/empty-trash")
+def empty_trash(x: EmptyTrash):
+    with db() as c:
+        lock(c, True)
+        # Compare the exact deletion events shown in the confirmation dialog.
+        table = "orders" if x.kind == "orders" else "clients"
+        current = c.execute(
+            f"""select id,deleted_at from {table}
+                where deleted_at is not null and cleared_at is null for update"""
+        ).fetchall()
+        check(
+            {r["id"]: r["deleted_at"] for r in current} == x.entries,
+            "Содержимое корзины изменилось. Откройте её заново и проверьте список.",
+        )
+        ids = list(x.entries)
+        if x.kind == "orders":
+            c.execute("update messages set parent=null where parent=any(%s)", (ids,))
+            c.execute("delete from items where parent=any(%s)", (ids,))
+            # Keep channel, payment snapshot and history for analytics.
+            c.execute(
+                """update orders set cleared_at=now(),version=version+1,
+                   notes=null,budget=null,deadline=null,manual_rank=null
+                   where id=any(%s) and deleted_at is not null""",
+                (ids,),
+            )
+        else:
+            c.execute("delete from identities where client=any(%s)", (ids,))
+            c.execute(
+                """update clients set cleared_at=now()
+                   where id=any(%s) and deleted_at is not null""",
+                (ids,),
+            )
+        return {"cleared": len(ids)}

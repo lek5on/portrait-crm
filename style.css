@@ -1925,3 +1925,19 @@ dialog.orderDialog > div:first-child {
   .compactRange {display:inline}
   .monthRows {grid-template-columns:74px minmax(0,1fr) max-content;column-gap:8px}
 }
+
+.binTools {
+  margin: 8px 0 4px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--sub);
+  font-size: 13px;
+}
+.binTools button { min-height: 34px; padding: 0 10px; font-size: 13px; color: var(--fg) }
+.emptyNotice { font-size: 15px; line-height: 1.5; color: var(--fg) }
+.emptyActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; flex-wrap: wrap }
+.emptyActions .primary { width: auto; margin: 0 }
+@media (max-width: 395px) {
+  .emptyActions button { flex: 1 1 100% }
+  .binTools button { padding-inline: 8px }
+}

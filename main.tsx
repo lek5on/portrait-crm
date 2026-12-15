@@ -49,6 +49,7 @@ type Item = {
   price: number | null;
 };
 type Client = {
+  cleared_at?: string | null;
   order_count?: number;
   volume?: number;
   deleted_at: string | null;
@@ -1012,6 +1013,27 @@ function App() {
       }
     });
   }
+  function confirmEmpty() {
+    const clients = modal === "clientBin";
+    const rows = clients ? removed : bin;
+    open("emptyTrash", {
+      kind: clients ? "clients" : "orders",
+      entries: Object.fromEntries(rows.map(row => [row.id, row.deleted_at])),
+      count: rows.length,
+    });
+  }
+  function emptyTrash() {
+    run(async () => {
+      await api("empty-trash", {kind: form.kind, entries: form.entries});
+      if (form.kind === "clients") setRemoved([]);
+      else set(prev => prev && ({
+        ...prev, orders: prev.orders.filter(row => !row.deleted_at),
+      }));
+      show("");
+      tell("Корзина очищена");
+      await load();
+    });
+  }
   function discard(o: Order, restore = false) {
     manage(
       "trash",
@@ -1094,8 +1116,10 @@ function App() {
             username: "",
           };
     }
-    if (m === "clientBin")
+    if (m === "clientBin") {
+      setRemoved([]);
       run(async () => setRemoved(await api("deleted-clients")));
+    }
     error("");
     show(m);
     F(f);
@@ -1914,6 +1938,9 @@ function App() {
                 remove: "Удалить статус?",
                 bin: "Корзина",
                 clientBin: "Удалённые клиенты",
+                emptyTrash: form.kind === "clients"
+                  ? "Очистить корзину клиентов?"
+                  : "Очистить корзину заказов?",
                 deleteClient: "Удалить клиента?",
                 delete: "Удалить заказ?",
               } as Record<string, string>
@@ -2170,6 +2197,33 @@ function App() {
             </button>
           </>
         )}
+        {((modal === "bin" && bin.length > 0) ||
+          (modal === "clientBin" && removed.length > 0)) && (
+          <div className="row binTools">
+            <span>{modal === "bin" ? "Заказов" : "Клиентов"} · {modal === "bin" ? bin.length : removed.length}</span>
+            <button className="border" disabled={busy} onClick={confirmEmpty}>
+              <Trash2 /> Очистить корзину
+            </button>
+          </div>
+        )}
+        {modal === "emptyTrash" && (
+          <>
+            <p className="emptyNotice">
+              {form.kind === "clients"
+                ? `Клиентов в корзине: ${form.count}. Их идентификаторы освободятся. Заказы, имена, контакты и переписка сохранятся.`
+                : `Заказов в корзине: ${form.count}. Состав заказов и заметки будут удалены. Клиенты, переписка и история продаж сохранятся.`}
+            </p>
+            <p>Восстановить эти карточки после очистки нельзя.</p>
+            <div className="emptyActions">
+              <button className="border" disabled={busy} onClick={() =>
+                open(form.kind === "clients" ? "clientBin" : "bin", {})
+              }>Отмена</button>
+              <button className="primary" disabled={busy} onClick={emptyTrash}>
+                {busy ? "Очистка…" : "Очистить навсегда"}
+              </button>
+            </div>
+          </>
+        )}
         {modal === "bin" && (
           <>
             {!bin.length ? (
@@ -2265,7 +2319,7 @@ function App() {
         )}
         {modal === "clientBin" && (
           <>
-            {!removed.length && <p>Удалённых клиентов нет</p>}
+            {!removed.length && !err && <p>{busy ? "Загрузка…" : "Удалённых клиентов нет"}</p>}
             {removed.map((c) => (
               <div key={c.id} className="row stageRow">
                 <div>
@@ -2311,7 +2365,7 @@ function App() {
                   {form.contact && " · " + form.contact}
                 </p>
               </div>
-              {byId.get(form.client)?.deleted_at ? (
+              {byId.get(form.client)?.cleared_at ? null : byId.get(form.client)?.deleted_at ? (
                 <button
                   aria-label="Восстановить клиента"
                   onClick={() =>

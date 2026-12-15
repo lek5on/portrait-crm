@@ -151,6 +151,7 @@ def trash(x: Card):
         o = c.execute("select * from orders where id=%s for update", (x.id,)).fetchone()
         check(
             o
+            and o["cleared_at"] is None
             and o["version"] == x.version
             and (o["deleted_at"] is not None) == x.restore,
             "Заказ изменился. Обновите список.",
