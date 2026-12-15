@@ -1442,3 +1442,300 @@ footer[aria-hidden="true"] {
   padding-right: 7px;
   text-overflow: ellipsis;
 }
+.clientsTools .searchGroup {
+  margin-left: 0;
+}
+.clientsTools h1 {
+  margin-right: 8px;
+}
+.orderTable thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bg);
+}
+.orderTable th {
+  box-shadow: 0 1px var(--line);
+}
+.directory .more,
+.orderTable .more {
+  padding: 18px 10px;
+}
+.settingsDialog .addStage {
+  padding: 0 21px 0 17px;
+  min-height: 34px;
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--sub);
+  gap: 7px;
+}
+.settingsDialog .addStage:hover {
+  background: var(--well);
+}
+.stageList {
+  scrollbar-gutter: stable;
+  padding-right: 16px;
+  margin-right: -10px;
+}
+.sortRow > button:last-child {
+  margin-right: 5px;
+}
+.stageName:hover {
+  background: var(--well);
+}
+dialog.orderDialog {
+  width: min(646px, 95vw);
+  padding: 0 28px 18px;
+  scroll-padding-block: 82px;
+  overscroll-behavior: contain;
+}
+dialog.orderDialog > div:first-child {
+  top: 0;
+  min-height: 72px;
+  padding: 15px 0;
+  box-shadow: 0 1px var(--line);
+}
+.orderDialog h2 {
+  font-size: 23px;
+  letter-spacing: -0.04em;
+}
+.orderDialog h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.clientChoice {
+  margin-top: 19px;
+}
+.clientChoice .switch {
+  padding: 3px;
+}
+.clientChoice .switch button {
+  min-height: 33px;
+  padding: 0 13px;
+  font-size: 13px;
+  gap: 6px;
+}
+.clientChoice .switch svg,
+.productHead svg {
+  width: 15px;
+  height: 15px;
+}
+.orderDialog .pair {
+  gap: 16px;
+}
+.orderDialog label {
+  margin: 13px 0 0;
+  gap: 6px;
+}
+.orderDialog input,
+.orderDialog .select select,
+.fixedChannel {
+  height: 42px;
+  font-size: 14px;
+}
+.orderDialog input::placeholder {
+  font-size: 13px;
+  color: var(--sub);
+}
+.orderDialog .contactIds > label:only-child {
+  grid-column: 1/-1;
+}
+.orderDialog .contactIds {
+  margin-bottom: 3px;
+}
+.orderDetails,
+.productHead {
+  margin-top: 21px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+}
+.productHead button,
+.chosen button {
+  border: 1px solid var(--line);
+  font-size: 13px;
+  min-height: 34px;
+}
+.fixedChannel {
+  padding-inline: 13px;
+  background: var(--well);
+  color: var(--fg);
+  border-radius: 10px;
+}
+.orderDialog .item {
+  gap: 12px;
+}
+.orderDialog .item button {
+  margin: 0;
+  min-height: 42px;
+}
+.orderActions {
+  position: sticky;
+  bottom: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 20px;
+  gap: 12px;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 16px 0 18px;
+  z-index: 2;
+}
+.orderActions span {
+  font-size: 12px;
+  color: var(--sub);
+}
+.orderActions strong {
+  font-weight: 600;
+  font-size: 17px;
+}
+.orderActions .primary {
+  margin: 0;
+  min-height: 42px;
+  width: auto;
+  min-width: 145px;
+}
+.orderDialog .removeCard {
+  margin-top: 0;
+}
+.orderDialog [role="alert"] {
+  z-index: 4;
+}
+.picker,
+.chosen {
+  margin-top: 14px;
+}
+.picker .find {
+  padding-inline: 12px;
+  color: var(--sub);
+  background: var(--bg);
+}
+.picker .find input {
+  border: 0;
+  min-width: 0;
+  color: var(--fg);
+  padding: 0;
+}
+.picker [role="listbox"] {
+  max-height: min(230px, 30dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  margin-top: 6px;
+}
+.picker [role="option"] {
+  width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: space-between;
+  min-height: 53px;
+  padding: 8px 12px;
+}
+.picker [role="option"] span,
+.picker [role="status"],
+.chosen p {
+  font-size: 12px;
+  color: var(--sub);
+  font-weight: 400;
+  margin: 2px 0 0;
+}
+.picker [role="option"] > span {
+  flex: none;
+}
+.picker [role="option"][aria-selected="true"] {
+  background: var(--active);
+}
+.picker [role="status"] {
+  margin-top: 8px;
+}
+.chosen {
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--well);
+  overflow-wrap: anywhere;
+}
+.chosen button {
+  flex: none;
+  background: var(--bg);
+}
+.clientExtra {
+  margin: 12px 0;
+}
+.clientExtra summary {
+  cursor: pointer;
+  color: var(--sub);
+  font-size: 13px;
+}
+@media (max-width: 540px) {
+  .settingsDialog .addStage {
+    padding: 0 13px;
+    gap: 4px;
+  }
+  .stageList {
+    padding-right: 10px;
+  }
+  dialog.orderDialog {
+    padding: 0 16px 12px;
+  }
+  dialog.orderDialog > div:first-child {
+    min-height: 60px;
+    padding-block: 9px;
+  }
+  .orderActions {
+    bottom: -12px;
+    padding: 12px 0;
+  }
+  .orderActions .primary {
+    min-width: 120px;
+  }
+  .orderDialog .pair,
+  .orderDialog .item {
+    gap: 8px;
+  }
+  .clientChoice > .row:first-child {
+    display: block;
+  }
+  .clientChoice .switch {
+    margin-top: 10px;
+    width: 100%;
+  }
+  .clientChoice .switch button {
+    flex: 1;
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .orderDialog input,
+  .orderDialog .select select {
+    padding-left: 9px;
+  }
+  .orderDialog .select select {
+    padding-right: 24px;
+  }
+  .orderDialog .select svg {
+    right: 7px;
+  }
+  .orderDialog input {
+    padding-right: 5px;
+  }
+  .orderDialog .contactIds,
+  .orderDialog .clientChoice + .pair {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .orderDialog .item {
+    grid-template-columns: 1fr 0.8fr 1fr 30px;
+  }
+}
+@media (max-width: 370px) {
+  .settingsDialog .addStage {
+    padding: 0 10px;
+  }
+  .settingsDialog .addStage svg,
+  .clientChoice .switch svg {
+    display: none;
+  }
+  .stageList {
+    padding-right: 7px;
+  }
+}

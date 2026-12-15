@@ -64,7 +64,16 @@ with sync_playwright() as p:
     count = int(t.locator("h1 small").inner_text())
     assert count > 0
     t.get_by_text("Таблица", exact=True).click()
-    expect(t.locator("tbody tr")).to_have_count(count)
+    expect(t.locator("tbody tr")).to_have_count(30)
+    for loaded in range(30,count,30):
+        t.locator(".orderTable").evaluate("el=>el.scrollTop=el.scrollHeight")
+        expect(t.locator("tbody tr")).to_have_count(min(count,loaded+30),timeout=15000)
+    t.get_by_role("button",name="Клиенты",exact=True).click()
+    expect(t.locator(".directory .entry")).to_have_count(30)
+    t.locator(".directory").evaluate("el=>el.scrollTop=el.scrollHeight")
+    expect(t.locator(".directory .entry")).to_have_count(60,timeout=15000)
+    t.get_by_label("Поиск",exact=True).fill("соколова")
+    expect(t.locator(".directory .entry").first).to_contain_text("Соколова")
     assert not failures, failures
     print(
         "OK: independent column scrolling, both themes, five layouts, table matches board",

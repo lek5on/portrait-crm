@@ -31,7 +31,6 @@ import {
   LockOpen,
   SlidersHorizontal,
   Settings2,
-  Pencil,
   RotateCcw,
 } from "lucide-react";
 type Stage = {
@@ -49,6 +48,7 @@ type Item = {
   price: number | null;
 };
 type Client = {
+  order_count?: number;
   deleted_at: string | null;
   id: number;
   name: string;
@@ -70,6 +70,8 @@ type Order = {
   version: number;
 };
 type Data = {
+  clientTotal?: number;
+  total?: number;
   counts?: Record<number, number>;
   stages: Stage[];
   orders: Order[];
@@ -475,7 +477,6 @@ function StageRows({
             <button className="stageName" onClick={() => edit(a)}>
               <i className="dot" style={{ background: a.color }} />
               {a.name}
-              <Pencil />
             </button>
             <button
               aria-label={"Удалить статус " + a.name}
@@ -490,7 +491,132 @@ function StageRows({
   );
 }
 
+function ClientSearch({ choose }: { choose: (c: Client) => void }) {
+  const [value, setValue] = useState(""),
+    [results, setResults] = useState<Client[]>([]),
+    [loading, setLoading] = useState(true),
+    [failed, fail] = useState(false),
+    [cursor, highlight] = useState(0),
+    [total, setTotal] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    fail(false);
+    highlight(0);
+    const timer = setTimeout(
+      async () => {
+        try {
+          const r = await api("data", { directory: true, search: value });
+          if (current) {
+            setResults(r.clients);
+            setTotal(r.clientTotal);
+            list.current?.scrollTo(0, 0);
+          }
+        } catch {
+          if (current) fail(true);
+        } finally {
+          if (current) setLoading(false);
+        }
+      },
+      value ? 150 : 0,
+    );
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [value]);
+  function key(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (loading || failed || !results.length) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      choose(results[cursor]);
+      return;
+    }
+    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+    e.preventDefault();
+    const n = Math.max(
+      0,
+      Math.min(results.length - 1, cursor + (e.key === "ArrowUp" ? -1 : 1)),
+    );
+    highlight(n);
+    list.current?.children[n]?.scrollIntoView({ block: "nearest" });
+  }
+  return (
+    <div className="picker">
+      <div className="find">
+        <Search />
+        <input
+          autoFocus
+          aria-label="Поиск клиента по имени"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="matches"
+          aria-activedescendant={
+            results[cursor] ? "candidate" + results[cursor].id : undefined
+          }
+          value={value}
+          onKeyDown={key}
+          placeholder="Имя, телефон или номер клиента"
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <div
+        role="listbox"
+        aria-label="Найденные клиенты"
+        id="matches"
+        ref={list}
+      >
+        {!loading &&
+          !failed &&
+          results.map((c, i) => (
+            <button
+              id={"candidate" + c.id}
+              key={c.id}
+              role="option"
+              aria-selected={i === cursor}
+              onClick={() => choose(c)}
+            >
+              <div>
+                {c.name}
+                <span>
+                  {c.contact || c.identities[0]?.value || "Нет контактов"}
+                </span>
+              </div>
+              <span>
+                №{c.id}
+                <ChevronRight />
+              </span>
+            </button>
+          ))}
+      </div>
+      <p role="status">
+        {loading
+          ? "Ищем клиентов…"
+          : failed
+            ? "Не удалось загрузить список. Повторите поиск."
+            : !results.length
+              ? "Клиент не найден. Уточните имя или выберите «Новый клиент»."
+              : total > results.length
+                ? "Показаны первые 30 из " + total + ". Уточните поиск."
+                : "Найдено: " + total}
+      </p>
+    </div>
+  );
+}
+
 function App() {
+  const [searching, setSearching] = useState(false),
+    [chosen, selectExisting] = useState<Client>(),
+    [removed, setRemoved] = useState<Client[]>([]);
+  const listRoot = useRef<HTMLDivElement>(null);
+  const draftContact = useRef({
+    name: "",
+    contact: "",
+    identifier: "",
+    username: "",
+  });
+
   const [unlocked, unlock] = useState(false);
 
   const [dark, theme] = useState(localStorage.theme === "dark"),
@@ -544,11 +670,24 @@ function App() {
     sort: tableSort,
     table,
   };
+  const directory = {
+    directory: true,
+    search: q,
+    channel: clientChannel === "Все каналы" ? "" : clientChannel,
+    stage: clientStage === "Все статусы" ? "" : clientStage,
+    frequency,
+    client_sort: clientSort,
+  };
   const previousSorts = useRef(sorts);
-  const queryKey = page ? String(page) : JSON.stringify(query);
+  const queryKey =
+    page === 1
+      ? JSON.stringify(directory)
+      : page === 2
+        ? "analytics"
+        : JSON.stringify(query);
   const latest = useRef(queryKey);
   latest.current = queryKey;
-  const total = Object.values(data?.counts || {}).reduce((a, b) => a + b, 0);
+  const total = (page === 1 ? data?.clientTotal : data?.total) ?? 0;
   async function load() {
     if (latest.current !== queryKey) return;
     const request = ++generation.current;
@@ -556,9 +695,14 @@ function App() {
     mark([]);
     const next = await api(
       "data",
-      page ? undefined : { ...query, limits: limits.current },
+      page === 1
+        ? directory
+        : page === 2
+          ? { table: true, stage: "" }
+          : { ...query, limits: limits.current },
     );
     if (request !== generation.current || latest.current !== queryKey) return;
+    listRoot.current?.scrollTo(0, 0);
     setLoadedTable(table);
     set(next);
     if (page === 2) R(await api("reports"));
@@ -575,37 +719,55 @@ function App() {
         el.scrollTop = 0;
       }
     });
-    const timer = setTimeout(() => run(load), q && !page ? 180 : 0);
+    const timer = setTimeout(() => run(load), q ? 160 : 0);
     return () => clearTimeout(timer);
   }, [queryKey]);
   async function more(column: number, offset: number) {
     if (
       busy ||
       inflight.current.has(column) ||
-      offset >= (data?.counts?.[column] || 0)
+      offset >= (column === -1 ? total : data?.counts?.[column] || 0)
     )
       return;
     const request = generation.current;
     inflight.current.add(column);
     mark([...inflight.current]);
     try {
-      const chunk = await api("data", { ...query, column, offset });
+      const chunk = await api(
+        "data",
+        column === -1
+          ? { ...(page === 1 ? directory : query), offset }
+          : { ...query, column, offset },
+      );
       if (request !== generation.current || latest.current !== queryKey) return;
       limits.current[column] = offset + chunk.orders.length;
       set((prev) => {
         if (!prev) return prev;
         const seen = new Set(prev.orders.map((o) => o.id));
+        const ids = new Set(prev.clients.map((c) => c.id));
         return {
           ...prev,
+          clients: [
+            ...prev.clients,
+            ...chunk.clients.filter((c: Client) => !ids.has(c.id)),
+          ],
+          ...(column === -1
+            ? page === 1
+              ? { clientTotal: chunk.clientTotal || offset }
+              : { total: chunk.total || offset }
+            : {}),
           orders: [
             ...prev.orders,
             ...chunk.orders.filter((o: Order) => !seen.has(o.id)),
           ],
-          counts: { ...prev.counts, [column]: chunk.counts[column] ?? offset },
+          counts:
+            column === -1
+              ? prev.counts
+              : { ...prev.counts, [column]: chunk.counts[column] ?? offset },
         };
       });
     } catch {
-      error("Не удалось загрузить заказы. Повторите попытку.");
+      error("Не удалось загрузить список. Повторите попытку.");
     } finally {
       if (request === generation.current) {
         inflight.current.delete(column);
@@ -624,60 +786,23 @@ function App() {
     orders = (data?.orders || []).filter((o) => !o.deleted_at),
     bin = (data?.orders || []).filter((o) => o.deleted_at),
     byId = new Map(clients.map((c) => [c.id, c]));
-  const matches = (s: string) =>
-    s.toLowerCase().includes(q.trim().toLowerCase());
-  const info = (c: Client) =>
-    [c.name, c.contact, "#" + c.id, ...c.identities.map((i) => i.value)].join(
-      " ",
-    );
-  const ownOrders = new Map<number, Order[]>();
-  for (const o of orders) {
-    if (!ownOrders.has(o.client)) ownOrders.set(o.client, []);
-    ownOrders.get(o.client)!.push(o);
+  if (chosen && !byId.has(chosen.id)) byId.set(chosen.id, chosen);
+  const visibleClients = page === 1 && data?.clientTotal != null ? clients : [];
+  const loaded = page === 1 ? visibleClients.length : orders.length;
+  const nextRows = loaded < total && (
+    <button
+      className="more"
+      disabled={pending.includes(-1)}
+      onClick={() => more(-1, loaded)}
+    >
+      {pending.includes(-1) ? "Загрузка…" : "Загрузить ещё"}
+    </button>
+  );
+  function scrollRows(e: React.UIEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 320)
+      more(-1, loaded);
   }
-  const clientOrders = (id: number) => ownOrders.get(id) || [];
-  const valueOf = (id: number) =>
-    clientOrders(id).reduce((a, o) => a + Number(o.total), 0);
-  const visibleClients =
-    page !== 1
-      ? []
-      : clients.filter((c) => {
-          const own = clientOrders(c.id);
-          if (c.deleted_at) return false;
-          return (
-            matches(info(c) + " " + own.map((o) => "№" + o.id).join(" ")) &&
-            (clientChannel === "Все каналы" ||
-              c.identities.some((i) => i.channel === clientChannel) ||
-              own.some((o) => o.channel === clientChannel)) &&
-            (clientStage === "Все статусы" ||
-              own.some((o) => stages[o.status] === clientStage)) &&
-            (frequency === "Все клиенты" ||
-              (frequency === "Повторные"
-                ? own.length > 1
-                : frequency === "С перепиской"
-                  ? data?.messages.some((m) => m.client === c.id)
-                  : own.length === 0))
-          );
-        });
-  visibleClients.sort((a, b) => {
-    const names = a.name.localeCompare(b.name, "ru");
-    switch (clientSort) {
-      case "new":
-        return b.id - a.id;
-      case "old":
-        return a.id - b.id;
-      case "reverse":
-        return -names;
-      case "many":
-        return clientOrders(b.id).length - clientOrders(a.id).length || names;
-      case "few":
-        return clientOrders(a.id).length - clientOrders(b.id).length || names;
-      case "sum":
-        return valueOf(b.id) - valueOf(a.id) || names;
-      default:
-        return names;
-    }
-  });
   const list = page === 0 && data?.counts ? orders : [];
   const profile =
     related?.orders.filter((o) => !o.deleted_at && o.client === form.client) ||
@@ -783,6 +908,22 @@ function App() {
       show("");
       return;
     }
+    if (m === "order") {
+      setSearching(
+        !!f.analysis && f.analysis.intent !== "Новая заявка" && !f.client,
+      );
+      selectExisting(f.client ? byId.get(f.client) : undefined);
+      draftContact.current = f.client
+        ? { name: "", contact: "", identifier: "", username: "" }
+        : {
+            name: f.name || "",
+            contact: f.contact || "",
+            identifier: "",
+            username: "",
+          };
+    }
+    if (m === "clientBin")
+      run(async () => setRemoved(await api("deleted-clients")));
     error("");
     show(m);
     F(f);
@@ -803,8 +944,8 @@ function App() {
     };
   }
   function client(c: Client) {
-    relate(page === 1 ? data : undefined);
-    if (page !== 1) run(async () => relate(await api("data?client=" + c.id)));
+    relate(undefined);
+    run(async () => relate(await api("data?client=" + c.id)));
     open("client", {
       client: c.id,
       name: c.name,
@@ -931,30 +1072,81 @@ function App() {
       />
     </label>
   );
+  const onlyMessage =
+    !!form.analysis && form.analysis.intent !== "Новая заявка";
   const selectClient = (
-    <label>
-      Клиент
-      <select
-        value={form.client || ""}
-        onChange={(e) => {
-          const c = byId.get(+e.target.value);
-          update({
-            client: c?.id || null,
-            name: c?.name || "",
-            contact: c?.contact || "",
-          });
-        }}
-      >
-        <option value="">Новый клиент</option>
-        {clients
-          .filter((c) => !c.deleted_at || c.id === form.client)
-          .map((c) => (
-            <option value={c.id} key={c.id}>
-              {c.name} #{c.id}
-            </option>
-          ))}
-      </select>
-    </label>
+    <div className="clientChoice">
+      <div className="row">
+        <h3>Клиент</h3>
+        {!onlyMessage && (
+          <div className="switch">
+            <button
+              aria-pressed={!searching && !form.client}
+              onClick={() => {
+                if (form.client)
+                  update({ ...draftContact.current, client: null });
+                selectExisting(undefined);
+                setSearching(false);
+              }}
+            >
+              <Plus />
+              Новый клиент
+            </button>
+            <button
+              aria-pressed={searching || !!form.client}
+              onClick={() => setSearching(true)}
+            >
+              <Search />
+              Найти клиента
+            </button>
+          </div>
+        )}
+      </div>
+      {searching ? (
+        <>
+          <ClientSearch
+            choose={(c) => {
+              if (!form.client)
+                draftContact.current = {
+                  name: form.name || "",
+                  contact: form.contact || "",
+                  identifier: form.identifier || "",
+                  username: form.username || "",
+                };
+              selectExisting(c);
+              update({
+                client: c.id,
+                name: c.name,
+                contact: c.contact,
+                identifier: "",
+                username: "",
+              });
+              setSearching(false);
+            }}
+          />
+          {form.client && (
+            <button onClick={() => setSearching(false)}>Отмена</button>
+          )}
+        </>
+      ) : form.client ? (
+        <div className="chosen row">
+          <div>
+            <b>
+              {form.name || byId.get(form.client)?.name || "Клиент"} · №
+              {form.client}
+            </b>
+            <p>
+              {form.contact ||
+                byId.get(form.client)?.identities[0]?.value ||
+                "Нет контактов"}
+            </p>
+          </div>
+          <button className="border" onClick={() => setSearching(true)}>
+            Сменить
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
   const source = (
     <label>
@@ -970,16 +1162,20 @@ function App() {
   const contacts = (
     <>
       <div className="pair">
-        {input("name", "Имя")}
+        {input("name", "Имя", "Имя и фамилия")}
         {input("contact", "Контакты")}
       </div>
-      {input(
-        "identifier",
-        form.channel === "WhatsApp" ? "Номер WhatsApp" : "ID в " + form.channel,
-        form.channel === "Telegram" ? "user_id или @username" : "",
-      )}
-      {form.channel === "Telegram" &&
-        input("username", "Дополнительный @username")}
+      <div className="pair contactIds">
+        {input(
+          "identifier",
+          form.channel === "WhatsApp"
+            ? "Номер WhatsApp"
+            : "ID в " + form.channel,
+          form.channel === "Telegram" ? "user_id или @username" : "",
+        )}
+        {form.channel === "Telegram" &&
+          input("username", "Имя в Telegram", "@username")}
+      </div>
     </>
   );
   const warning = err && <p role="alert">{err}</p>;
@@ -1039,12 +1235,10 @@ function App() {
         </div>
       </header>
       <section>
-        <div className="tools">
+        <div className={page === 1 ? "tools clientsTools" : "tools"}>
           <h1>
             {["Заказы", "Клиенты", "Аналитика"][page]}{" "}
-            {page !== 2 && (
-              <small>{page ? visibleClients.length : total}</small>
-            )}
+            {page !== 2 && <small>{total}</small>}
           </h1>
           {!page && (
             <>
@@ -1128,7 +1322,7 @@ function App() {
                       </label>
                     )}
                     <button className="primary" onClick={close}>
-                      Показать · {page ? visibleClients.length : total}
+                      Показать · {total}
                     </button>
                     <button className="removeCard" onClick={reset}>
                       Сбросить фильтры
@@ -1237,7 +1431,11 @@ function App() {
                 Заказов нет. <button onClick={reset}>Сбросить фильтры</button>
               </p>
             ) : table ? (
-              <div className="scroll">
+              <div
+                ref={listRoot}
+                className="scroll orderTable"
+                onScroll={scrollRows}
+              >
                 <table>
                   <thead>
                     <tr>
@@ -1290,6 +1488,7 @@ function App() {
                     ))}
                   </tbody>
                 </table>
+                {nextRows}
               </div>
             ) : (
               <div
@@ -1447,13 +1646,18 @@ function App() {
             )}
           </>
         ) : page === 1 ? (
-          <div className="scroll">
-            {!visibleClients.length && (
+          <div
+            className="scroll directory"
+            ref={listRoot}
+            onScroll={scrollRows}
+          >
+            {!visibleClients.length && !busy && (
               <p>
                 Клиентов не найдено.{" "}
                 <button onClick={reset}>Сбросить фильтры</button>
               </p>
             )}
+            {busy && !visibleClients.length && <p>Загрузка…</p>}
             {visibleClients.map((c) => (
               <button
                 key={c.id}
@@ -1464,12 +1668,13 @@ function App() {
                 <span>
                   {[...new Set(c.identities.map((x) => x.channel))].join(", ")}
                 </span>
-                <span>Заказов: {clientOrders(c.id).length}</span>
+                <span>Заказов: {c.order_count}</span>
                 <span>
                   {c.contact || c.identities[0]?.value} <ChevronRight />
                 </span>
               </button>
             ))}
+            {nextRows}
           </div>
         ) : (
           <div className="scroll">
@@ -1518,13 +1723,15 @@ function App() {
       </section>
       <dialog
         className={
-          modal === "client"
-            ? "clientProfile"
-            : modal === "settings"
-              ? "settingsDialog"
-              : modal === "edit"
-                ? "stageEdit"
-                : ""
+          modal === "order"
+            ? "orderDialog"
+            : modal === "client"
+              ? "clientProfile"
+              : modal === "settings"
+                ? "settingsDialog"
+                : modal === "edit"
+                  ? "stageEdit"
+                  : ""
         }
         ref={dialog}
         onCancel={(e) => {
@@ -1892,35 +2099,31 @@ function App() {
         )}
         {modal === "clientBin" && (
           <>
-            {!clients.some((c) => c.deleted_at) && (
-              <p>Удалённых клиентов нет</p>
-            )}
-            {clients
-              .filter((c) => c.deleted_at)
-              .map((c) => (
-                <div key={c.id} className="row stageRow">
-                  <div>
-                    {c.name}
-                    <p>
-                      №{c.id} · {c.contact || c.identities[0]?.value}
-                    </p>
-                  </div>
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      manage(
-                        "client-trash",
-                        { id: c.id, restore: true },
-                        "Клиент восстановлен",
-                        "clientBin",
-                      )
-                    }
-                  >
-                    <RotateCcw />
-                    Восстановить
-                  </button>
+            {!removed.length && <p>Удалённых клиентов нет</p>}
+            {removed.map((c) => (
+              <div key={c.id} className="row stageRow">
+                <div>
+                  {c.name}
+                  <p>
+                    №{c.id} {c.contact}
+                  </p>
                 </div>
-              ))}
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    manage(
+                      "client-trash",
+                      { id: c.id, restore: true },
+                      "Клиент восстановлен",
+                      "clientBin",
+                    )
+                  }
+                >
+                  <RotateCcw />
+                  Восстановить
+                </button>
+              </div>
+            ))}
           </>
         )}
         {modal === "client" && (
@@ -2067,7 +2270,7 @@ function App() {
                 {selectClient}
                 <button
                   className="primary"
-                  disabled={!form.client || busy}
+                  disabled={searching || !form.client || busy}
                   onClick={() =>
                     save(
                       {
@@ -2085,43 +2288,72 @@ function App() {
             ) : (
               <>
                 {selectClient}
-                {form.client && (
-                  <button
-                    className="link"
-                    onClick={() => client(byId.get(form.client)!)}
-                  >
-                    Карточка клиента <ChevronRight />
-                  </button>
-                )}
-                {form.id || result ? <p>Канал · {form.channel}</p> : source}
-                {contacts}
-                {!result && (
-                  <label>
-                    Статус
-                    <Select
-                      label="Статус заказа"
-                      options={active
-                        .filter(
-                          (a) =>
-                            (form.id &&
-                              orders.find((o) => o.id === form.id)?.status !==
-                                0) ||
-                            [0, 1, 8].includes(a.id),
-                        )
-                        .map((a) => a.name)}
-                      value={stages[form.status]}
-                      change={(s) =>
-                        update({ status: active.find((a) => a.name === s)?.id })
-                      }
-                    />
-                  </label>
-                )}
-                <div className="pair">
-                  {input("deadline", "Срок")}
-                  {input("budget", "Бюджет")}
+                {!searching &&
+                  (!form.client ? (
+                    <>{contacts}</>
+                  ) : (
+                    <details className="clientExtra">
+                      <summary>Контакты и данные клиента</summary>
+                      {contacts}
+                      {byId.has(form.client) && (
+                        <button
+                          className="link"
+                          onClick={() => client(byId.get(form.client)!)}
+                        >
+                          Карточка клиента
+                          <ChevronRight />
+                        </button>
+                      )}
+                    </details>
+                  ))}
+                <div className="orderDetails">
+                  <h3>Параметры заказа</h3>
+                  <div className="pair">
+                    {form.id || result ? (
+                      <label>
+                        Канал
+                        <span className="fixedChannel">
+                          <Channel value={form.channel} />
+                        </span>
+                      </label>
+                    ) : (
+                      source
+                    )}
+                    {!result && (
+                      <label>
+                        Статус
+                        <Select
+                          label="Статус заказа"
+                          options={active
+                            .filter(
+                              (a) =>
+                                (form.id &&
+                                  orders.find((o) => o.id === form.id)
+                                    ?.status !== 0) ||
+                                [0, 1, 8].includes(a.id),
+                            )
+                            .map((a) => a.name)}
+                          value={stages[form.status]}
+                          change={(s) =>
+                            update({
+                              status: active.find((a) => a.name === s)?.id,
+                            })
+                          }
+                        />
+                      </label>
+                    )}
+                  </div>
+                  <div className="pair">
+                    {input("deadline", "Срок", "Например, до 9 мая")}
+                    {input("budget", "Бюджет")}
+                  </div>
+                  {input(
+                    "notes",
+                    "Описание",
+                    "Пожелания клиента и детали портрета",
+                  )}
                 </div>
-                {input("notes", "Описание")}
-                <div className="row">
+                <div className="row productHead">
                   <h3>Изделия</h3>
                   <button
                     onClick={() =>
@@ -2181,19 +2413,6 @@ function App() {
                     </button>
                   </div>
                 ))}
-                <h3>
-                  Итого{" "}
-                  {money(
-                    form.items.length &&
-                      form.items.every((i: Item) => i.price != null)
-                      ? form.items.reduce(
-                          (s: number, i: Item) =>
-                            s + Math.round(Number(i.price) * 100),
-                          0,
-                        ) / 100
-                      : null,
-                  )}
-                </h3>
                 {form.history?.map((h: any, i: number) => (
                   <p key={i}>
                     {date(h.at)} · {stages[h.stage]}
@@ -2202,25 +2421,44 @@ function App() {
                       : ""}
                   </p>
                 ))}
-                {result && !active.some((a) => a.id === 0) && (
-                  <p role="alert">
-                    Сначала восстановите этап «{stages[0]}» в настройках
-                    статусов.
-                  </p>
-                )}
-                <button
-                  className="primary"
-                  disabled={
-                    busy || (!!result && !active.some((a) => a.id === 0))
-                  }
-                  onClick={() => save(form)}
-                >
-                  {busy
-                    ? "Сохранение…"
-                    : result
-                      ? "Создать черновик"
-                      : "Сохранить"}
-                </button>
+                <div className="orderActions">
+                  <div>
+                    <span>Итого</span>
+                    <strong>
+                      {money(
+                        form.items.length &&
+                          form.items.every((i: Item) => i.price != null)
+                          ? form.items.reduce(
+                              (s: number, i: Item) =>
+                                s + Math.round(Number(i.price) * 100),
+                              0,
+                            ) / 100
+                          : null,
+                      )}
+                    </strong>
+                  </div>{" "}
+                  {result && !active.some((a) => a.id === 0) && (
+                    <p role="alert">
+                      Сначала восстановите этап «{stages[0]}» в настройках
+                      статусов.
+                    </p>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={
+                      searching ||
+                      busy ||
+                      (!!result && !active.some((a) => a.id === 0))
+                    }
+                    onClick={() => save(form)}
+                  >
+                    {busy
+                      ? "Сохранение…"
+                      : result
+                        ? "Создать черновик"
+                        : "Сохранить"}
+                  </button>
+                </div>
               </>
             )}
           </>
