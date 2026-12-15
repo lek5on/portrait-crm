@@ -254,6 +254,26 @@ def test():
         ]
         post(dict(id=old["client"], restore=True), path="client-trash")
         assert next(o for o in m.data()["orders"] if o["id"] == old["id"])["paid"] == 20
+        for idx in range(8):
+            post(dict(name="Проверка " + str(idx), channel="VK", status=0))
+        for mode, key in [
+            ({"directory": True}, "clients"),
+            ({"table": True}, "orders"),
+        ]:
+            one = listing(**mode)
+            two = listing(**mode, offset=30)
+            assert len(one[key]) == 30 and two[key]
+            assert not {r["id"] for r in one[key]} & {r["id"] for r in two[key]}
+        assert listing(directory=True, search="пРоВеРка 7")["clientTotal"] == 1
+        assert listing(directory=True, frequency="С перепиской")["clientTotal"] == 1
+        for mode in ["name", "reverse", "new", "old", "many", "few", "sum"]:
+            assert (
+                listing(
+                    directory=True, client_sort=mode, channel="VK", stage="Новая заявка",search="Тест "
+                )["clientTotal"]
+                == 25
+            )
+        assert len(t.get("/api/data?client=1").json()["clients"]) == 1
         print("OK: pages, manual order, sorting, client recovery and drag payment")
 
 

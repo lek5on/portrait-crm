@@ -95,7 +95,12 @@ def data(client: int | None = None):
             stages=c.execute("select * from stages order by position,id").fetchall(),
             configured=bool(os.getenv("OPENAI_API_KEY")),
             clients=c.execute(
-                "select *,coalesce((select json_agg(i) from identities i where client=clients.id),'[]') identities from clients order by name"
+                (
+                    board.clients_sql + " order by name"
+                    if client is None
+                    else board.clients_sql + " where id=%s"
+                ),
+                () if client is None else (client,),
             ).fetchall(),
             orders=c.execute(
                 """select *,coalesce((select json_agg(i order by i.id) from items i where parent=o.id),'[]') items,

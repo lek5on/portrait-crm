@@ -10,6 +10,9 @@ Sort = Literal["manual", "new", "old", "high", "low", "name", "reverse", "deadli
 
 
 class BoardQuery(BaseModel):
+    directory: bool = False
+    client_sort: Literal["name", "reverse", "new", "old", "many", "few", "sum"] = "name"
+    frequency: str = ""
     channel: str = ""
     stage: str = ""
     search: str = ""
@@ -36,20 +39,88 @@ ordering = {
         " nulls last",
     ),
 }
-clients_sql = """select *,coalesce((select json_agg(i) from identities i where client=clients.id),'[]') identities from clients order by name"""
+clients_sql = """select *,coalesce((select json_agg(i) from identities i where client=clients.id),'[]') identities from clients"""
+
+
+PAGE_SIZE = 30
+client_sorts = {
+    "name": "name,id",
+    "reverse": "name desc,id",
+    "new": "id desc",
+    "old": "id",
+    "many": "order_count desc,name,id",
+    "few": "order_count,name,id",
+    "sum": "volume desc,name,id",
+}
+
+
+def client_list(c, x):
+    terms = ["c.deleted_at is null"]
+    params = []
+    if x.channel:
+        terms.append(
+            """(exists(select 1 from identities where client=c.id and channel::text=%s)
+         or exists(select 1 from orders where client=c.id and deleted_at is null and channel::text=%s))"""
+        )
+        params.extend([x.channel, x.channel])
+    if x.stage:
+        terms.append(
+            "exists(select 1 from orders o join stages s on s.id=o.status where o.client=c.id and o.deleted_at is null and s.name=%s)"
+        )
+        params.append(x.stage)
+    if x.search.strip():
+        terms.append(
+            """strpos(lower(translate(concat_ws(' ',c.name,c.contact,'#'||c.id,
+        (select string_agg(value,' ') from identities where client=c.id),
+        (select string_agg('№'||id,' ') from orders where client=c.id and deleted_at is null)),
+        'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ','абвгдеёжзийклмнопрстуфхцчшщъыьэюя')), %s)>0"""
+        )
+        params.append(x.search.strip().lower())
+    terms.append(
+        {
+            "Повторные": "order_count>1",
+            "Без заказов": "order_count=0",
+            "С перепиской": "exists(select 1 from messages where client=c.id)",
+        }.get(x.frequency, "true")
+    )
+    sort = client_sorts[x.client_sort]
+    rows = c.execute(
+        f"""with filtered as (
+      select c.*,stats.order_count,stats.volume,count(*) over() as full_count
+      from clients c cross join lateral (
+        select count(*) as order_count,{("(select coalesce(sum(price),0) from orders o join items i on i.parent=o.id where o.client=c.id and o.deleted_at is null)" if x.client_sort=='sum' else '0')} as volume
+        from orders where client=c.id and deleted_at is null
+      ) stats where {' and '.join(terms)}
+      order by {sort} limit %s offset %s
+    ) select f.*,coalesce((select json_agg(i) from identities i where client=f.id),'[]') identities
+      from filtered f order by {sort}""",
+        [*params, PAGE_SIZE, x.offset],
+    ).fetchall()
+    return dict(
+        clients=rows,
+        clientTotal=rows[0]["full_count"] if rows else 0,
+        orders=[],
+        messages=[],
+        stages=(
+            c.execute("select * from stages order by position,id").fetchall()
+            if not x.offset
+            else []
+        ),
+    )
 
 
 @router.post("/api/data")
 def board(x: BoardQuery):
     with db() as c:
         c.execute("set transaction isolation level repeatable read, read only")
-        result = {"orders": [], "counts": {}}
-        if x.column is None:
+        if x.directory:
+            return client_list(c, x)
+        result = {"orders": [], "counts": {}, "table": x.table}
+        if x.column is None and not x.offset:
             result.update(
                 stages=c.execute(
                     "select s.*, (select count(*) from orders where status=s.id and deleted_at is null) as quantity from stages s order by position,id"
                 ).fetchall(),
-                clients=c.execute(clients_sql).fetchall(),
                 configured=bool(os.getenv("OPENAI_API_KEY")),
                 messages=[],
             )
@@ -99,13 +170,13 @@ def board(x: BoardQuery):
         order_by = ", ".join(sort_parts) + ",o.id desc"
         partition = "" if x.table else "partition by o.status"
         query = f"""with ranked as (
-          select o.id,o.status,price.total,row_number() over ({partition} order by {order_by}) as rn,
+          select o.id,o.status,price.total,count(*) over() as full_count,row_number() over ({partition} order by {order_by}) as rn,
           count(*) over (partition by o.status) as quantity
           from orders o join clients c on c.id=o.client join stages s on s.id=o.status
           cross join lateral (select case when count(*)=count(price) then sum(price) end total from items where parent=o.id) price
           where {' and '.join(conditions)}
         )
-        select o.id,o.status,o.client,o.channel,o.version,o.deadline,o.notes,o.budget,o.deleted_at,r.total,r.quantity,
+        select o.id,o.status,o.client,o.channel,o.version,o.deadline,o.notes,o.budget,o.deleted_at,r.total,r.quantity,r.full_count,
         coalesce((select json_agg(i order by i.id) from items i where i.parent=o.id),'[]') items
         from ranked r join orders o on o.id=r.id"""
         if not x.table:
@@ -122,10 +193,28 @@ def board(x: BoardQuery):
                 ]
             )
         query += " order by r.rn"
+        if x.table:
+            query += " limit %s offset %s"
+            params.extend([PAGE_SIZE, x.offset])
         for row in c.execute(query, sort_params + params):
+            result["total"] = row.pop("full_count")
             result["counts"][row["status"]] = row.pop("quantity")
             result["orders"].append(row)
+        ids = list({o["client"] for o in result["orders"]})
+        result["clients"] = (
+            c.execute(clients_sql + " where id=any(%s)", (ids,)).fetchall()
+            if ids
+            else []
+        )
         return result
+
+
+@router.get("/api/deleted-clients")
+def deleted_clients():
+    with db() as c:
+        return c.execute(
+            "select id,name,contact from clients where deleted_at is not null order by deleted_at desc"
+        ).fetchall()
 
 
 @router.get("/api/order/{oid}")
