@@ -3,3 +3,8 @@ dist/
 .env
 .venv/
 __pycache__/
+
+/previews/
+/docs/
+/PRODUCT.md
+/DESIGN.md
